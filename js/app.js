@@ -443,9 +443,11 @@
                 item.id = `chapter-row-${idx}`;
                 const wordCount = ch.text.split(/\s+/).length;
                 item.innerHTML = `
-                    <span><strong>${idx + 1}.</strong> ${ch.title}</span>
+                    <span><strong>${idx + 1}.</strong> <span class="chapter-title"></span></span>
                     <span id="chapter-badge-${idx}" class="pill-badge" style="font-size:0.75rem; transition: background-color 0.3s;"><span id="chapter-status-${idx}"><i class="fa-solid fa-clock" style="color:var(--text-muted)"></i></span> &nbsp;${wordCount.toLocaleString()} ${window.t('stat_words')}</span>
                 `;
+                // Le titre vient du fichier importé (EPUB, DOCX…) : texte brut, jamais interprété comme HTML
+                item.querySelector('.chapter-title').textContent = ch.title;
                 elements.chaptersList.appendChild(item);
             });
 
