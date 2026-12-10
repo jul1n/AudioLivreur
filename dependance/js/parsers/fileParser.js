@@ -4,6 +4,40 @@
 
 class FileParser {
     /**
+     * Bibliothèques externes chargées seulement quand un format en a besoin
+     * (JSZip pour l'EPUB et l'export ZIP, pdf.js pour le PDF, mammoth pour le DOCX).
+     * L'empreinte SRI garantit que le fichier reçu du CDN n'a pas été modifié.
+     */
+    static LIBRARIES = {
+        jszip: { global: 'JSZip', src: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', integrity: 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG' },
+        pdfjs: { global: 'pdfjsLib', src: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', integrity: 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e' },
+        mammoth: { global: 'mammoth', src: 'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js', integrity: 'sha384-nFoSjZIoH3CCp8W639jJyQkuPHinJ2NHe7on1xvlUA7SuGfJAfvMldrsoAVm6ECz' }
+    };
+    static _loading = {};
+
+    static loadLibrary(name) {
+        const lib = this.LIBRARIES[name];
+        if (!lib) return Promise.reject(new Error(`Bibliothèque inconnue : ${name}`));
+        if (window[lib.global]) return Promise.resolve(window[lib.global]);
+        if (!this._loading[name]) {
+            this._loading[name] = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = lib.src;
+                script.integrity = lib.integrity;
+                script.crossOrigin = 'anonymous';
+                script.referrerPolicy = 'no-referrer';
+                script.onload = () => resolve(window[lib.global]);
+                script.onerror = () => {
+                    delete this._loading[name];
+                    reject(new Error(`Impossible de charger ${name} (connexion Internet nécessaire).`));
+                };
+                document.head.appendChild(script);
+            });
+        }
+        return this._loading[name];
+    }
+
+    /**
      * Parse un fichier et retourne sa structure (titre, auteur, chapitres, pochette)
      * @param {File} file 
      * @returns {Promise<object>} { title, author, chapters: [{title, text}], coverUrl }
@@ -30,6 +64,7 @@ class FileParser {
      * Parsing EPUB via JSZip & DOMParser
      */
     static async parseEpub(file) {
+        await this.loadLibrary('jszip');
         const zip = await JSZip.loadAsync(file);
         let title = file.name.replace(/\.[^/.]+$/, "");
         let author = "Auteur Inconnu";
@@ -167,9 +202,7 @@ class FileParser {
      * Parsing PDF via PDF.js
      */
     static async parsePdf(file) {
-        if (typeof pdfjsLib === 'undefined') {
-            throw new Error("La bibliothèque PDF.js n'est pas chargée.");
-        }
+        await this.loadLibrary('pdfjs');
 
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
@@ -202,6 +235,7 @@ class FileParser {
      */
     static async parseDocx(file) {
         const arrayBuffer = await file.arrayBuffer();
+        await this.loadLibrary('mammoth');
         const result = await mammoth.extractRawText({ arrayBuffer: arrayBuffer });
         const fullText = result.value;
 

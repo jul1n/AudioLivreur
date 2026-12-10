@@ -74,7 +74,8 @@ body {
     box-shadow: var(--shadow-hard-sm);
 }
 
-.brand-text h1 {
+.brand-text h1,
+.brand-text .brand-title {
     font-family: 'Space Grotesk', sans-serif;
     font-size: 1.4rem;
     font-weight: 700;
@@ -560,6 +561,11 @@ body {
     transition: var(--transition);
 }
 
+.footer-link-btn {
+    min-height: 24px;
+    padding: 4px 6px;
+}
+
 .footer-link-btn:hover {
     color: var(--accent-mint-dark);
 }
@@ -652,9 +658,51 @@ body {
     transition: background 0.1s;
     font-size: 0.95rem;
 }
+.custom-select-option:focus,
 .custom-select-option:hover {
     background-color: var(--accent-mint);
 }
 .custom-select-option:not(:last-child) {
     border-bottom: 1px solid #eaeaea;
+}
+
+/* ===== Accessibilité (audit 2026-12) ===== */
+.brand-text .brand-title { margin: 0; }
+
+.sr-only {
+    position: absolute !important;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0);
+    white-space: nowrap; border: 0;
+}
+
+.skip-link {
+    position: absolute;
+    left: 8px; top: -60px;
+    z-index: 10000;
+    padding: 0.6rem 1rem;
+    background: var(--text-main, #0f0f0f);
+    color: #fff;
+    font-weight: 700;
+    border-radius: 6px;
+    text-decoration: none;
+}
+.skip-link:focus { top: 8px; }
+
+:focus-visible {
+    outline: 3px solid var(--accent-purple, #7c3aed);
+    outline-offset: 2px;
+}
+.custom-select-option:focus { outline: none; background: var(--bg-main, #f8f6f0); }
+#metricsGrid:focus-visible { border-radius: 8px; }
+main:focus { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }

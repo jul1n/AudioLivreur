@@ -18,26 +18,27 @@ def init_kokoro():
             import os
             import torch
             
-            local_model_path = r"C:\Users\Julien\Documents\kokoro-v1_0.pth"
-            local_config_path = r"C:\Users\Julien\Documents\config.json"
+            from config import find_model_file
+            local_model_path = find_model_file("kokoro-v1_0.pth")
+            local_config_path = find_model_file("config.json")
             
-            if os.path.exists(local_model_path):
+            if local_model_path:
                 print(f"Chargement du modèle Kokoro depuis {local_model_path}")
                 # Use local config if available in cache, otherwise let it download
-                if os.path.exists(local_config_path):
-                    local_model = KModel(model=local_model_path, config=local_config_path)
+                if local_config_path:
+                    local_model = KModel(model=str(local_model_path), config=str(local_config_path))
                 else:
-                    local_model = KModel(model=local_model_path)
+                    local_model = KModel(model=str(local_model_path))
                 
                 pipeline = KPipeline(lang_code='f', model=local_model)
                 
                 # Pre-load local voices if they exist to bypass Hugging Face
                 voices_to_check = ['af_bella', 'ff_siwis']
                 for v in voices_to_check:
-                    local_voice = rf"C:\Users\Julien\Documents\{v}.pt"
-                    if os.path.exists(local_voice):
+                    local_voice = find_model_file(f"{v}.pt")
+                    if local_voice:
                         print(f"Chargement de la voix {v} locale depuis {local_voice}")
-                        pipeline.voices[v] = torch.load(local_voice, map_location='cpu')
+                        pipeline.voices[v] = torch.load(local_voice, map_location='cpu', weights_only=True)
             else:
                 pipeline = KPipeline(lang_code='f')
             print("Modèle Kokoro chargé avec succès !")
@@ -94,4 +95,4 @@ async def generate_kokoro_tts(text: str, voice: str, rate: int, pitch: int, cach
         
     except Exception as e:
         print(f"Erreur de Synthèse Kokoro : {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Erreur de synthèse Kokoro. Voir la fenêtre du serveur pour le détail.")
