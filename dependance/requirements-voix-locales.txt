@@ -1,0 +1,8 @@
+# Voix hors ligne facultatives (Kokoro et Piper). Téléchargement volumineux (PyTorch).
+# Installation : python -m pip install -r requirements-voix-locales.txt
+-r requirements.txt
+kokoro>=0.9
+soundfile>=0.12
+numpy
+torch
+piper-tts>=1.3

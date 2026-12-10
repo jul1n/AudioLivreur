@@ -9,7 +9,7 @@
   <br>
 
   [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-  [![Python](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://www.python.org/)
+  [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
   [![FastAPI](https://img.shields.io/badge/FastAPI-0.100%2B-00a393.svg)](https://fastapi.tiangolo.com/)
 
 </div>
@@ -51,24 +51,42 @@ Vous avez des dizaines d'ebooks ou de documents PDF que vous n'avez pas le temps
 Pour commencer à écouter vos livres en quelques minutes :
 
 ### 1. Prérequis
-- [Python 3.9+](https://www.python.org/downloads/)
-- Optionnel : [FFmpeg](https://ffmpeg.org/download.html) (Recommandé pour certaines fonctionnalités de conversion)
+- [Python 3.10+](https://www.python.org/downloads/)
+- Optionnel : [FFmpeg](https://ffmpeg.org/download.html), nécessaire pour l'export **M4B** (`winget install Gyan.FFmpeg` sous Windows). Sans FFmpeg, l'export MP3 (ZIP) fonctionne.
 
-### 2. Cloner et Installer
+### 2. Lancer (Windows)
+Double-cliquez sur `AudioLivreur_Lancer.bat` : il installe les dépendances de `dependance/requirements.txt`, démarre le serveur et ouvre **`http://127.0.0.1:8000`**.
+
+### 3. Lancer (manuellement)
 ```bash
-# Cloner le dépôt
 git clone https://github.com/jul1n/AudioLivreur.git
 cd AudioLivreur/dependance
-
-# Installer les dépendances
-pip install -r requirements.txt
-```
-
-### 3. Lancer le Studio
-```bash
+python -m pip install -r requirements.txt
 python server.py
 ```
-Ouvrez ensuite votre navigateur préféré sur : **`http://localhost:8000`**
+Ouvrez ensuite **`http://127.0.0.1:8000`**.
+
+### 4. Voix hors ligne (facultatif)
+Les voix **Kokoro** et **Piper** demandent des paquets volumineux (PyTorch) :
+```bash
+python -m pip install -r requirements-voix-locales.txt
+```
+Les fichiers de modèles (`kokoro-v1_0.pth`, `config.json`, `ff_siwis.pt`, `fr_FR-…-medium.onnx` + `.onnx.json`) sont cherchés, dans l'ordre, dans :
+1. le ou les dossiers de la variable d'environnement `AUDIOLIVREUR_MODELS` ;
+2. `dependance/models/` ;
+3. le dossier **Documents** de l'utilisateur ;
+4. `dependance/cache/`.
+
+### Réglages (variables d'environnement)
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `AUDIOLIVREUR_PORT` | Port du serveur | `8000` |
+| `AUDIOLIVREUR_MODELS` | Dossiers des modèles Kokoro/Piper | — |
+| `AUDIOLIVREUR_CACHE_MAX_MB` | Taille maximale du cache audio | `2048` |
+| `AUDIOLIVREUR_CACHE_MAX_DAYS` | Durée de conservation du cache | `60` |
+
+### Sécurité
+Le serveur n'écoute que sur `127.0.0.1`. Il refuse les requêtes venant d'autres sites web ; seul le site publié `jul1n.github.io` peut utiliser la détection du serveur et la fusion M4B.
 
 ---
 

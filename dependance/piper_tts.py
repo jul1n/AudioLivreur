@@ -13,16 +13,12 @@ def get_piper_voice(model_name: str):
     if model_name not in loaded_voices:
         try:
             from piper.voice import PiperVoice
-            model_path = os.path.join(r"C:\Users\Julien\Documents", f"{model_name}.onnx")
-            config_path = os.path.join(r"C:\Users\Julien\Documents", f"{model_name}.onnx.json")
-            
-            # Fallback to local config in app directory if not in Documents
-            if not os.path.exists(model_path):
-                model_path = os.path.join("cache", f"{model_name}.onnx")
-                config_path = os.path.join("cache", f"{model_name}.onnx.json")
-                
-            if not os.path.exists(model_path):
-                raise Exception(f"Le fichier de modèle Piper {model_name}.onnx est introuvable dans Documents ou cache.")
+            from config import find_model_file
+            model_path = find_model_file(f"{model_name}.onnx")
+            config_path = find_model_file(f"{model_name}.onnx.json")
+
+            if not model_path:
+                raise Exception(f"Le fichier de modèle Piper {model_name}.onnx est introuvable (dossiers : AUDIOLIVREUR_MODELS, dependance/models, Documents, cache).")
                 
             print(f"Chargement de la voix Piper locale depuis {model_path}...")
             # Load espeak-ng-data directory from the python package itself
@@ -30,8 +26,8 @@ def get_piper_voice(model_name: str):
             espeak_data_dir = os.path.join(os.path.dirname(piper.__file__), "espeak-ng-data")
             
             voice = PiperVoice.load(
-                model_path,
-                config_path=config_path if os.path.exists(config_path) else None,
+                str(model_path),
+                config_path=str(config_path) if config_path else None,
                 espeak_data_dir=espeak_data_dir
             )
             loaded_voices[model_name] = voice
@@ -87,4 +83,4 @@ async def generate_piper_tts(text: str, voice_name: str, rate: int, pitch: int, 
         
     except Exception as e:
         print(f"Erreur de Synthèse Piper : {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Erreur de synthèse Piper. Voir la fenêtre du serveur pour le détail.")

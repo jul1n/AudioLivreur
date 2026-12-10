@@ -1,5 +1,14 @@
 document.addEventListener('DOMContentLoaded', () => {
     const isGitHubPages = window.location.hostname.includes('github.io');
+    // Échappe le texte venant d'un fichier importé ou d'un projet enregistré
+    // (titres, auteurs, identifiants) avant de l'insérer dans du HTML.
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"'`]/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;'
+    })[c]);
+
+    // Sur GitHub Pages, le serveur local éventuel est appelé explicitement ; en local, adresse relative.
+    const LOCAL_API = isGitHubPages ? 'http://localhost:8000' : '';
+
     const ttsClient = isGitHubPages ? new WebSpeechTtsClient() : new EdgeTtsClient();
     let currentBookData = null;
     let currentProjectId = null;
@@ -120,10 +129,36 @@ document.addEventListener('DOMContentLoaded', () => {
     const langCurrent = document.getElementById('langSelectorCurrent');
     
     if (langBtn && langDropdown && langCurrent) {
+        const langOptions = () => [...langDropdown.querySelectorAll('.custom-select-option')];
+        const markSelectedLang = (val) => langOptions().forEach(o =>
+            o.setAttribute('aria-selected', o.getAttribute('data-value') === val ? 'true' : 'false'));
+        const openLangMenu = () => {
+            langDropdown.style.display = 'block';
+            langBtn.setAttribute('aria-expanded', 'true');
+            const current = langDropdown.querySelector('[aria-selected="true"]') || langOptions()[0];
+            if (current) current.focus();
+        };
+        const closeLangMenu = (returnFocus = false) => {
+            langDropdown.style.display = 'none';
+            langBtn.setAttribute('aria-expanded', 'false');
+            if (returnFocus) langBtn.focus();
+        };
         langBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            const isHidden = langDropdown.style.display === 'none';
-            langDropdown.style.display = isHidden ? 'block' : 'none';
+            if (langDropdown.style.display === 'none') openLangMenu(); else closeLangMenu();
+        });
+        langBtn.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openLangMenu(); }
+        });
+        langDropdown.addEventListener('keydown', (e) => {
+            const opts = langOptions();
+            const i = opts.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown') { e.preventDefault(); opts[(i + 1) % opts.length].focus(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); opts[(i - 1 + opts.length) % opts.length].focus(); }
+            else if (e.key === 'Home') { e.preventDefault(); opts[0].focus(); }
+            else if (e.key === 'End') { e.preventDefault(); opts[opts.length - 1].focus(); }
+            else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (i >= 0) opts[i].click(); }
+            else if (e.key === 'Escape' || e.key === 'Tab') { closeLangMenu(e.key === 'Escape'); }
         });
 
         document.querySelectorAll('.custom-select-option').forEach(opt => {
@@ -131,7 +166,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 const val = opt.getAttribute('data-value');
                 // Update current text to match selected option HTML but keep the chevron
                 langCurrent.innerHTML = opt.innerHTML;
-                langDropdown.style.display = 'none';
+                markSelectedLang(val);
+                closeLangMenu(true);
                 localStorage.setItem('audiolivreur_lang', val);
                 window.applyTranslations(val);
                 if (typeof updateInterfaceAfterLangChange === 'function') {
@@ -149,9 +185,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         // Close when clicking outside
-        document.addEventListener('click', () => {
-            langDropdown.style.display = 'none';
-        });
+        document.addEventListener('click', () => closeLangMenu());
     }
 
     // Fonction de mise à jour des textes dynamiques post-traduction
@@ -164,7 +198,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (currentBookData && currentBookData.chapters.length > 0 && !isConverting) {
                 // Update badge words label
-                const totalWords = currentBookData.chapters.reduce((sum, ch) => sum + ch.text.split(/\\s+/).length, 0);
+                const totalWords = currentBookData.chapters.reduce((sum, ch) => sum + ch.text.split(/\s+/).length, 0);
                 const totalMinutes = Math.round(totalWords / 150);
                 // Les statistiques globales (statChapters, statWords, statEstTime) sont déjà traduites
                 // par la fonction applyTranslations via leurs attributs data-i18n respectifs.
@@ -174,7 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 currentBookData.chapters.forEach((ch, idx) => {
                     const badge = document.getElementById(`chapter-badge-${idx}`);
                     if(badge) {
-                        const wordCount = ch.text.split(/\\s+/).length;
+                        const wordCount = ch.text.split(/\s+/).length;
                         badge.innerHTML = `<span id="chapter-status-${idx}"><i class="fa-solid fa-clock" style="color:var(--text-muted)"></i></span> &nbsp;${wordCount.toLocaleString('fr-FR')} ${window.t('stat_words')}`;
                     }
                 });
@@ -192,6 +226,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const initialOpt = document.querySelector(`.custom-select-option[data-value="${savedLang}"]`);
         if (initialOpt && langCurrent) {
             langCurrent.innerHTML = initialOpt.innerHTML;
+            initialOpt.setAttribute('aria-selected', 'true');
         }
         window.applyTranslations(savedLang);
         updateInterfaceAfterLangChange();
@@ -244,6 +279,38 @@ document.addEventListener('DOMContentLoaded', () => {
     function closeModal() {
         elements.modalOverlay.classList.add('hidden');
     }
+
+    // Accessibilité des fenêtres modales : focus à l'ouverture, Tab confiné, Échap pour fermer,
+    // retour du focus sur le bouton d'origine à la fermeture.
+    const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    document.querySelectorAll('.modal-overlay, #cropperModal').forEach(overlay => {
+        let opener = null;
+        new MutationObserver(() => {
+            const visible = !overlay.classList.contains('hidden');
+            if (visible && !overlay.dataset.open) {
+                overlay.dataset.open = '1';
+                opener = document.activeElement;
+                const first = overlay.querySelector('.modal-close-btn') || overlay.querySelector(FOCUSABLE);
+                if (first) setTimeout(() => first.focus(), 0);
+            } else if (!visible && overlay.dataset.open) {
+                delete overlay.dataset.open;
+                if (opener && document.contains(opener)) opener.focus();
+            }
+        }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+        overlay.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const cancel = overlay.querySelector('#btnCancelCrop');
+                if (cancel) cancel.click(); else overlay.classList.add('hidden');
+                return;
+            }
+            if (e.key !== 'Tab') return;
+            const items = [...overlay.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null);
+            if (!items.length) return;
+            const first = items[0], last = items[items.length - 1];
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        });
+    });
 
     elements.btnCloseModal.addEventListener('click', closeModal);
     elements.modalOverlay.addEventListener('click', (e) => {
@@ -326,6 +393,15 @@ document.addEventListener('DOMContentLoaded', () => {
         entry.textContent = `[${timeStr}] ${msg}`;
         elements.consoleLogs.appendChild(entry);
         elements.consoleLogs.scrollTop = elements.consoleLogs.scrollHeight;
+        if (type === 'success' || type === 'error') announce(msg);
+    }
+
+    // Annonce un message aux lecteurs d'écran (zone aria-live #srStatus)
+    function announce(msg) {
+        const region = document.getElementById('srStatus');
+        if (!region) return;
+        region.textContent = '';
+        setTimeout(() => { region.textContent = msg; }, 50);
     }
 
     function showToast(msg, isError = false) {
@@ -333,6 +409,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!toast) {
             toast = document.createElement('div');
             toast.id = 'appToast';
+            toast.setAttribute('role', 'status');
+            toast.setAttribute('aria-live', 'polite');
             toast.style.cssText = 'position:fixed; bottom:20px; right:20px; z-index:9999; padding:12px 20px; border-radius:10px; font-weight:700; font-family:sans-serif; border:3px solid #0f0f0f; box-shadow:4px 4px 0px #0f0f0f; transition:all 0.3s; opacity:0; transform:translateY(20px);';
             document.body.appendChild(toast);
         }
@@ -495,7 +573,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 item.id = `chapter-row-${idx}`;
                 const wordCount = ch.text.split(/\s+/).length;
                 item.innerHTML = `
-                    <span><strong>${idx + 1}.</strong> ${ch.title}</span>
+                    <span><strong>${idx + 1}.</strong> ${escapeHtml(ch.title)}</span>
                     <div style="display:flex; align-items:center; gap:8px;">
                         <span id="chapter-play-${idx}" style="display:none; align-items:center; gap:6px; cursor:pointer;" title="${window.t('play_chapter_title')}">
                             <span id="chapter-play-icon-${idx}"><i class="fa-solid fa-circle-play fa-xl" style="color:var(--accent-mint)"></i></span>
@@ -554,7 +632,7 @@ document.addEventListener('DOMContentLoaded', () => {
         elements.dropzone.innerHTML = `
             <div class="dropzone-icon-box"><i class="fa-solid fa-cloud-arrow-up"></i></div>
             <h2 data-i18n="dz_title">${window.t('dz_title') || "Glissez-déposez votre livre ici"}</h2>
-            <p style="color:var(--text-muted); font-weight:500;" data-i18n="dz_formats">${window.t('dz_formats') || "Formats acceptés : <strong>EPUB, PDF, DOCX, TXT, MOBI</strong>"}</p>
+            <p style="color:var(--text-muted); font-weight:500;" data-i18n="dz_formats">${window.t('dz_formats') || "Formats acceptés : <strong>EPUB, PDF, DOCX, TXT, MD</strong>"}</p>
             <button class="btn-main" id="btnBrowseReload" data-i18n="dz_browse_btn">
                 ${window.t('dz_browse_btn') || "<i class=\"fa-solid fa-folder-open\"></i> Parcourir les fichiers"}
             </button>
@@ -566,8 +644,13 @@ document.addEventListener('DOMContentLoaded', () => {
     elements.btnNewConversion.addEventListener('click', resetToDropzone);
 
     if (elements.metricsGrid) {
-        elements.metricsGrid.addEventListener('click', () => {
+        const toggleConsole = () => {
             elements.consoleLogs.classList.toggle('hidden');
+            elements.metricsGrid.setAttribute('aria-expanded', String(!elements.consoleLogs.classList.contains('hidden')));
+        };
+        elements.metricsGrid.addEventListener('click', toggleConsole);
+        elements.metricsGrid.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleConsole(); }
         });
     }
 
@@ -712,6 +795,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     const percent = Math.round((processedWordsOverall / totalWordsOverall) * 100);
                     elements.progressBarFill.style.width = `${percent}%`;
                     elements.progressPercentText.textContent = `${percent}%`;
+                    const progressBar = document.getElementById('progressBar');
+                    if (progressBar) progressBar.setAttribute('aria-valuenow', String(percent));
                     
                     elements.metricWords.textContent = `${processedWordsOverall.toLocaleString('fr-FR')} / ${totalWordsOverall.toLocaleString('fr-FR')}`;
                     elements.metricSpeed.textContent = `${speed.toLocaleString('fr-FR')} ${window.t('metric_speed_val')}`;
@@ -779,6 +864,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     async function generateZipArchive() {
+        await FileParser.loadLibrary('jszip');
         const zip = new JSZip();
         const folder = zip.folder(elements.metaTitle.value || "Audiobook");
         generatedAudioFiles.forEach(item => {
@@ -810,7 +896,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 
                 let useServerMerge = false;
                 try {
-                    const res = await fetch('http://localhost:8000/api/ping', { method: 'GET' }).catch(() => null);
+                    const res = await fetch(`${LOCAL_API}/api/ping`, { method: 'GET' }).catch(() => null);
                     if (res && res.ok) useServerMerge = true;
                 } catch(e) {}
 
@@ -841,7 +927,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         formData.append('chapter_titles', item.title || `Chapitre ${i+1}`);
                     });
 
-                    const mergeRes = await fetch('http://localhost:8000/api/merge_m4b', {
+                    const mergeRes = await fetch(`${LOCAL_API}/api/merge_m4b`, {
                         method: 'POST',
                         body: formData
                     });
@@ -1124,8 +1210,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 row.style.gap = '1rem';
                 row.style.padding = '0.8rem';
                 
-                const hasCover = p.cover && p.cover.startsWith("data:");
-                const coverImg = hasCover ? `<img src="${p.cover}" style="width: 50px; height: 75px; object-fit: cover; border: 2px solid var(--border-black); border-radius: 4px;" />` : `<div style="width: 50px; height: 75px; background: var(--bg-card); border: 2px solid var(--border-black); border-radius: 4px; display: flex; align-items: center; justify-content: center;"><i class="fa-solid fa-book fa-lg" style="color: var(--text-muted);"></i></div>`;
+                const hasCover = typeof p.cover === "string" && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(p.cover);
+                const coverImg = hasCover ? `<img src="${escapeHtml(p.cover)}" alt="" style="width: 50px; height: 75px; object-fit: cover; border: 2px solid var(--border-black); border-radius: 4px;" />` : `<div style="width: 50px; height: 75px; background: var(--bg-card); border: 2px solid var(--border-black); border-radius: 4px; display: flex; align-items: center; justify-content: center;"><i class="fa-solid fa-book fa-lg" style="color: var(--text-muted);"></i></div>`;
                 
                 const pct = p.totalChapters > 0 ? Math.round((p.generatedChapters.length / p.totalChapters) * 100) : 0;
                 
@@ -1133,18 +1219,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div style="display: flex; align-items: center; gap: 1rem; flex: 1; min-width: 0;">
                         ${coverImg}
                         <div style="min-width: 0;">
-                            <strong style="display: block; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${p.title}</strong>
-                            <span style="display: block; font-size: 0.8rem; color: var(--text-muted); text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${p.author}</span>
+                            <strong style="display: block; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${escapeHtml(p.title)}</strong>
+                            <span style="display: block; font-size: 0.8rem; color: var(--text-muted); text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${escapeHtml(p.author)}</span>
                             <span style="font-size: 0.75rem; font-weight: bold; color: var(--accent-purple); display: block; margin-top: 4px;">
                                 ${window.t('progress_label')} : ${p.generatedChapters.length}/${p.totalChapters} (${pct}%)
                             </span>
                         </div>
                     </div>
                     <div style="display: flex; gap: 8px;">
-                        <button class="pill-btn green btn-load-proj" data-id="${p.id}" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;">
+                        <button class="pill-btn green btn-load-proj" data-id="${escapeHtml(p.id)}" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;">
                             <i class="fa-solid fa-folder-open"></i> ${window.t('history_load')}
                         </button>
-                        <button class="pill-btn red btn-delete-proj" data-id="${p.id}" style="padding: 0.4rem 0.6rem; font-size: 0.8rem;">
+                        <button class="pill-btn red btn-delete-proj" data-id="${escapeHtml(p.id)}" style="padding: 0.4rem 0.6rem; font-size: 0.8rem;">
                             <i class="fa-solid fa-trash"></i>
                         </button>
                     </div>
@@ -1249,7 +1335,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const isGenerated = generatedSet.has(idx);
                 
                 item.innerHTML = `
-                    <span><strong>${idx + 1}.</strong> ${ch.title}</span>
+                    <span><strong>${idx + 1}.</strong> ${escapeHtml(ch.title)}</span>
                     <div style="display:flex; align-items:center; gap:8px;">
                         <span id="chapter-play-${idx}" style="${isGenerated ? 'display:inline-flex;' : 'display:none;'} align-items:center; gap:6px; cursor:pointer;" title="${window.t('play_chapter_title')}">
                             <span id="chapter-play-icon-${idx}"><i class="fa-solid fa-circle-play fa-xl" style="color:var(--accent-mint)"></i></span>
