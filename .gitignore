@@ -40,9 +40,11 @@ build/
 # Project specific
 temp_audio/
 *.mp3
+!dependance/assets/sounds/*.mp3
 *.m4b
 *.txt
 !requirements.txt
+!requirements-voix-locales.txt
 !README.md
 !LICENSE
 !metadata.txt
@@ -60,3 +62,11 @@ dist.old/
 old/
 .old/
 cache/
+
+# Données locales de l'utilisateur et modèles de voix
+projects/
+models/
+*.onnx
+*.onnx.json
+*.pth
+*.pt
