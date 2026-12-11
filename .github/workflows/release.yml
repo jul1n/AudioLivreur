@@ -45,6 +45,7 @@ jobs:
             mingw-w64-x86_64-gcc
             mingw-w64-x86_64-pkgconf
             mingw-w64-x86_64-lame
+            mingw-w64-x86_64-mpg123
             mingw-w64-x86_64-zlib
 
       - name: Build
@@ -52,10 +53,10 @@ jobs:
         run: |
           git clone -q --depth 1 --branch "$FFMPEG_VERSION" https://github.com/FFmpeg/FFmpeg.git ffsrc
           cd ffsrc
-          ls -l /mingw64/lib/libmp3lame* /mingw64/include/lame/ || true
           ./configure \
             --arch=x86_64 --target-os=mingw32 \
             --pkg-config-flags=--static --extra-ldflags=-static \
+            --extra-libs="-lmpg123 -lshlwapi" \
             --disable-everything --disable-autodetect \
             --disable-doc --disable-debug --disable-network \
             --disable-ffplay --disable-ffprobe --disable-avdevice \
