@@ -8,7 +8,7 @@ block_cipher = None
 # Collect dependencies for CustomTkinter and TkinterDnD2
 datas = []
 binaries = []
-hiddenimports = ['customtkinter', 'tkinterdnd2', 'PIL', 'edge_tts', 'ebooklib', 'bs4', 'deep_translator', 'mobi', 'fitz', 'docx', 'pypdf']
+hiddenimports = ['customtkinter', 'tkinterdnd2', 'PIL', 'edge_tts', 'ebooklib', 'bs4', 'deep_translator', 'mobi', 'fitz', 'docx']
 
 # Collect CustomTkinter assets
 tmp_ret = collect_all('customtkinter')

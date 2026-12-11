@@ -629,24 +629,29 @@ class Converter:
                     self.emit_log(f"[ERROR] Échec définitif pour '{title}' après {max_retries} tentatives : {e}")
                     raise e
 
+    @staticmethod
+    def parse_ffmpeg_duration(ffmpeg_output):
+        """Lit la ligne « Duration: HH:MM:SS.xx » affichée par ffmpeg -i (en secondes)."""
+        match = re.search(r"Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)", ffmpeg_output or "")
+        if not match:
+            return 0
+        hours, minutes, seconds = match.groups()
+        return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+
     def get_audio_duration(self, filepath):
-        """Get duration of audio file using ffprobe."""
-        ffprobe_path = self.ffmpeg_path.replace('ffmpeg.exe', 'ffprobe.exe').replace('ffmpeg', 'ffprobe')
-        cmd = [
-            ffprobe_path,
-            "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            filepath
-        ]
+        """Durée d'un fichier audio, lue avec ffmpeg seul : ffprobe n'a plus besoin d'être livré."""
+        cmd = [self.ffmpeg_path, "-hide_banner", "-i", filepath]
         try:
             # Hide console window on Windows
             creationflags = 0
             if os.name == 'nt':
                 creationflags = subprocess.CREATE_NO_WINDOW
-                
-            result = subprocess.run(cmd, capture_output=True, text=True, check=True, creationflags=creationflags)
-            return float(result.stdout.strip())
+            # Sans fichier de sortie, ffmpeg s'arrête en erreur après avoir décrit l'entrée : c'est voulu.
+            result = subprocess.run(cmd, capture_output=True, text=True, errors="replace", creationflags=creationflags)
+            duration = self.parse_ffmpeg_duration(result.stderr)
+            if not duration:
+                self.emit_log(f"[WARNING] Could not get duration for {filepath}")
+            return duration
         except Exception as e:
             self.emit_log(f"[WARNING] Could not get duration for {filepath}: {e}")
             return 0
