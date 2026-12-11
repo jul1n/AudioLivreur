@@ -67,15 +67,21 @@ python server.py
 Ouvrez ensuite **`http://127.0.0.1:8000`**.
 
 ### 4. Voix hors ligne (facultatif)
-Les voix **Kokoro** et **Piper** demandent des paquets volumineux (PyTorch) :
+Les voix **Kokoro** et **Piper** fonctionnent sans Internet, sans PyTorch (moteur ONNX) :
 ```bash
 python -m pip install -r requirements-voix-locales.txt
 ```
-Les fichiers de modèles (`kokoro-v1_0.pth`, `config.json`, `ff_siwis.pt`, `fr_FR-…-medium.onnx` + `.onnx.json`) sont cherchés, dans l'ordre, dans :
+Fichiers de modèles à télécharger :
+- **Kokoro** : `kokoro-v1.0.int8.onnx` (ou `kokoro-v1.0.onnx`) et `voices-v1.0.bin`, depuis les [fichiers de modèle de kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0). L'ancien modèle PyTorch (`kokoro-v1_0.pth`) reste utilisable si vous installez `kokoro` et `torch`.
+- **Piper** : `fr_FR-…-medium.onnx` + `.onnx.json`, depuis [piper-voices](https://huggingface.co/rhasspy/piper-voices).
+
+Ils sont cherchés, dans l'ordre, dans :
 1. le ou les dossiers de la variable d'environnement `AUDIOLIVREUR_MODELS` ;
 2. `dependance/models/` ;
 3. le dossier **Documents** de l'utilisateur ;
 4. `dependance/cache/`.
+
+Les voix locales sont encodées en MP3 (24 kHz, ≈ 56 kbit/s), comme les voix Microsoft.
 
 ### Réglages (variables d'environnement)
 | Variable | Rôle | Défaut |
@@ -84,6 +90,9 @@ Les fichiers de modèles (`kokoro-v1_0.pth`, `config.json`, `ff_siwis.pt`, `fr_F
 | `AUDIOLIVREUR_MODELS` | Dossiers des modèles Kokoro/Piper | — |
 | `AUDIOLIVREUR_CACHE_MAX_MB` | Taille maximale du cache audio | `2048` |
 | `AUDIOLIVREUR_CACHE_MAX_DAYS` | Durée de conservation du cache | `60` |
+| `AUDIOLIVREUR_SEGMENT_CHARS` | Taille des segments de texte synthétisés en parallèle (voix Microsoft) | `600` |
+| `AUDIOLIVREUR_EDGE_CONNECTIONS` | Connexions simultanées au plus vers Microsoft | `12` |
+| `AUDIOLIVREUR_AAC_BITRATE` | Débit audio du livre M4B | `64k` |
 
 ### Sécurité
 Le serveur n'écoute que sur `127.0.0.1`. Il refuse les requêtes venant d'autres sites web ; seul le site publié `jul1n.github.io` peut utiliser la détection du serveur et la fusion M4B.

@@ -1,4 +1,4 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     const isGitHubPages = window.location.hostname.includes('github.io');
     // Échappe le texte venant d'un fichier importé ou d'un projet enregistré
     // (titres, auteurs, identifiants) avant de l'insérer dans du HTML.
@@ -9,6 +9,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // Sur GitHub Pages, le serveur local éventuel est appelé explicitement ; en local, adresse relative.
     const LOCAL_API = isGitHubPages ? 'http://localhost:8000' : '';
 
+    // Le moteur de voix est chargé à la demande : voix du navigateur en ligne, voix Microsoft en local.
+    await FileParser.loadLibrary(isGitHubPages ? 'webspeech' : 'edge');
     const ttsClient = isGitHubPages ? new WebSpeechTtsClient() : new EdgeTtsClient();
     let currentBookData = null;
     let currentProjectId = null;
@@ -707,6 +709,7 @@ document.addEventListener('DOMContentLoaded', () => {
         let currentIndex = 0;
 
         async function tagAudioBlob(blob, title, author, bookTitle, trackNum, coverUrl) {
+            await FileParser.loadLibrary('id3').catch(() => null);
             if (typeof ID3Writer === 'undefined') return blob;
             try {
                 const arrayBuffer = await blob.arrayBuffer();
@@ -956,6 +959,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 } else {
                     // Fallback Web : Tag ID3 Global + Raw MP3s
                     let globalId3Buffer = new ArrayBuffer(0);
+                    await FileParser.loadLibrary('id3').catch(() => null);
                     if (typeof ID3Writer !== 'undefined') {
                         try {
                             const writer = new ID3Writer(new ArrayBuffer(0));
@@ -1050,9 +1054,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnCancelCrop = document.getElementById('btnCancelCrop');
     const btnApplyCrop = document.getElementById('btnApplyCrop');
 
-    if (elements.btnCropCover && typeof Cropper !== 'undefined') {
-        elements.btnCropCover.addEventListener('click', () => {
+    if (elements.btnCropCover) {
+        elements.btnCropCover.addEventListener('click', async () => {
             if (!currentBookData || !currentBookData.coverUrl) return;
+            try {
+                await FileParser.loadLibrary('cropper');
+            } catch (e) {
+                log("❌ Outil de recadrage indisponible.", 'error');
+                return;
+            }
             cropperImage.src = currentBookData.coverUrl;
             cropperModal.classList.remove('hidden');
             

@@ -11,7 +11,12 @@ class FileParser {
     static LIBRARIES = {
         jszip: { global: 'JSZip', src: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', integrity: 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG' },
         pdfjs: { global: 'pdfjsLib', src: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', integrity: 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e' },
-        mammoth: { global: 'mammoth', src: 'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js', integrity: 'sha384-nFoSjZIoH3CCp8W639jJyQkuPHinJ2NHe7on1xvlUA7SuGfJAfvMldrsoAVm6ECz' }
+        mammoth: { global: 'mammoth', src: 'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js', integrity: 'sha384-nFoSjZIoH3CCp8W639jJyQkuPHinJ2NHe7on1xvlUA7SuGfJAfvMldrsoAVm6ECz' },
+        // Fichiers du site, chargés seulement quand on s'en sert
+        id3: { global: 'ID3Writer', src: 'js/vendor/browser-id3-writer-4.4.0.js' },
+        cropper: { global: 'Cropper', src: 'js/cropper.min.js', css: 'css/cropper.min.css' },
+        edge: { global: 'EdgeTtsClient', src: 'js/tts/edgeTts.js?v=0.9.0' },
+        webspeech: { global: 'WebSpeechTtsClient', src: 'js/tts/webSpeechTts.js?v=0.9.0' }
     };
     static _loading = {};
 
@@ -21,11 +26,19 @@ class FileParser {
         if (window[lib.global]) return Promise.resolve(window[lib.global]);
         if (!this._loading[name]) {
             this._loading[name] = new Promise((resolve, reject) => {
+                if (lib.css && !document.querySelector(`link[href="${lib.css}"]`)) {
+                    const link = document.createElement('link');
+                    link.rel = 'stylesheet';
+                    link.href = lib.css;
+                    document.head.appendChild(link);
+                }
                 const script = document.createElement('script');
                 script.src = lib.src;
-                script.integrity = lib.integrity;
-                script.crossOrigin = 'anonymous';
-                script.referrerPolicy = 'no-referrer';
+                if (lib.integrity) {
+                    script.integrity = lib.integrity;
+                    script.crossOrigin = 'anonymous';
+                    script.referrerPolicy = 'no-referrer';
+                }
                 script.onload = () => resolve(window[lib.global]);
                 script.onerror = () => {
                     delete this._loading[name];

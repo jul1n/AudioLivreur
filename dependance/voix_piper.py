@@ -1,7 +1,9 @@
 import os
 import hashlib
 import asyncio
-import wave
+import numpy as np
+
+from audio_utils import encode_mp3
 from fastapi import HTTPException
 from fastapi.responses import Response
 
@@ -42,12 +44,12 @@ async def generate_piper_tts(text: str, voice_name: str, rate: int, pitch: int, 
         # Check cache
         raw_key = f"{text}|piper_{voice_name}|{rate}|{pitch}".encode('utf-8')
         cache_key = hashlib.md5(raw_key).hexdigest()
-        cache_file = os.path.join(cache_dir, f"{cache_key}.wav")
+        cache_file = os.path.join(cache_dir, f"{cache_key}.mp3")
 
         if os.path.exists(cache_file):
             with open(cache_file, "rb") as f:
                 cached_data = f.read()
-            return Response(content=cached_data, media_type="audio/wav")
+            return Response(content=cached_data, media_type="audio/mpeg")
 
         # Load voice
         voice = await asyncio.to_thread(get_piper_voice, voice_name)
@@ -65,22 +67,17 @@ async def generate_piper_tts(text: str, voice_name: str, rate: int, pitch: int, 
 
         # Run synthesis in a separate thread to prevent blocking FastAPI
         def _run_synthesis():
-            with wave.open(cache_file, "wb") as wav_file:
-                wav_file.setnchannels(1)
-                wav_file.setsampwidth(2) # 16-bit
-                wav_file.setframerate(voice.config.sample_rate)
-                
-                # Synthesize
-                for chunk in voice.synthesize(text, syn_config=syn_config):
-                    wav_file.writeframes(chunk.audio_int16_bytes)
+            pcm = bytearray()
+            for chunk in voice.synthesize(text, syn_config=syn_config):
+                pcm.extend(chunk.audio_int16_bytes)
+            samples = np.frombuffer(bytes(pcm), dtype=np.int16)
+            return encode_mp3(samples, voice.config.sample_rate)
 
-        await asyncio.to_thread(_run_synthesis)
-            
-        with open(cache_file, "rb") as f:
-            audio_bytes = f.read()
-            
-        return Response(content=audio_bytes, media_type="audio/wav")
-        
+        audio_bytes = await asyncio.to_thread(_run_synthesis)
+        with open(cache_file, "wb") as f:
+            f.write(audio_bytes)
+        return Response(content=audio_bytes, media_type="audio/mpeg")
+
     except Exception as e:
         print(f"Erreur de Synthèse Piper : {e}")
         raise HTTPException(status_code=500, detail="Erreur de synthèse Piper. Voir la fenêtre du serveur pour le détail.")

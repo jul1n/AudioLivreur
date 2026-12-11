@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import time
 import shutil
@@ -11,7 +12,7 @@ from typing import List, Optional
 
 import edge_tts
 import uvicorn
-from fastapi import FastAPI, HTTPException, BackgroundTasks, Request, Form, UploadFile, File
+from fastapi import FastAPI, HTTPException, Request, Form, UploadFile, File
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, Response, JSONResponse
 from fastapi.middleware.gzip import GZipMiddleware
@@ -19,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from config import BASE_DIR, CACHE_DIR, PROJECTS_DIR, is_safe_name
 
-APP_VERSION = "0.8.0"
+APP_VERSION = "0.9.0"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("AUDIOLIVREUR_PORT", "8000"))
 
@@ -33,6 +34,11 @@ MAX_CHAPTER_BYTES = 300 * 1024 * 1024     # un fichier audio de chapitre
 MAX_MERGE_BYTES = 4 * 1024 * 1024 * 1024  # total des fichiers envoyés pour une fusion
 MAX_COVER_BYTES = 15 * 1024 * 1024
 MAX_CHAPTERS = 2000
+# Débit AAC du M4B : la voix source (MP3 Microsoft) est en 48 kbit/s mono, 64k mono suffit.
+AAC_BITRATE = os.environ.get("AUDIOLIVREUR_AAC_BITRATE", "64k")
+# Voix Microsoft : un chapitre long est découpé en segments synthétisés en parallèle.
+EDGE_SEGMENT_CHARS = int(os.environ.get("AUDIOLIVREUR_SEGMENT_CHARS", "600"))
+EDGE_MAX_CONNECTIONS = int(os.environ.get("AUDIOLIVREUR_EDGE_CONNECTIONS", "12"))
 CACHE_MAX_BYTES = int(os.environ.get("AUDIOLIVREUR_CACHE_MAX_MB", "2048")) * 1024 * 1024
 CACHE_MAX_AGE_DAYS = int(os.environ.get("AUDIOLIVREUR_CACHE_MAX_DAYS", "60"))
 
@@ -141,32 +147,6 @@ def purge_cache():
         log.warning("Nettoyage du cache impossible : %s", e)
 
 
-def ensure_aac_cached(audio_bytes: bytes, original_extension: str):
-    if shutil.which("ffmpeg") is None:
-        return
-    audio_hash = hashlib.md5(audio_bytes).hexdigest()
-    aac_cache_path = CACHE_DIR / f"aac_{audio_hash}.aac"
-    if aac_cache_path.exists():
-        return
-    temp_in_fd, temp_in_name = tempfile.mkstemp(suffix=original_extension)
-    temp_out_fd, temp_out_name = tempfile.mkstemp(suffix=".aac")
-    try:
-        with os.fdopen(temp_in_fd, "wb") as f:
-            f.write(audio_bytes)
-        os.close(temp_out_fd)
-        cmd = ["ffmpeg", "-y", "-i", temp_in_name, "-c:a", "aac", "-b:a", "128k", temp_out_name]
-        subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-        shutil.copyfile(temp_out_name, aac_cache_path)
-    except Exception as e:
-        log.info("Pré-encodage AAC ignoré : %s", e)
-    finally:
-        for name in (temp_in_name, temp_out_name):
-            try:
-                os.unlink(name)
-            except OSError:
-                pass
-
-
 # ---------------------------------------------------------------------------
 # Synthèse vocale
 # ---------------------------------------------------------------------------
@@ -178,8 +158,58 @@ class TTSRequest(BaseModel):
     pitch: int = Field(0, ge=-200, le=200)
 
 
+def split_for_tts(text: str, limit: int = EDGE_SEGMENT_CHARS) -> List[str]:
+    """Découpe le texte en segments d'au plus `limit` caractères, aux fins de paragraphe
+    ou de phrase quand c'est possible, pour les synthétiser en parallèle."""
+    text = text.strip()
+    if len(text) <= limit:
+        return [text] if text else []
+    pieces = re.split(r"(\n\s*\n|(?<=[.!?…:;])\s+)", text)
+    segments, current = [], ""
+    for piece in pieces:
+        if not piece:
+            continue
+        if len(current) + len(piece) > limit and current.strip():
+            segments.append(current.strip())
+            current = ""
+        while len(piece) > limit:  # phrase géante sans ponctuation : coupe à un espace
+            cut = piece.rfind(" ", 0, limit)
+            cut = cut if cut > limit // 2 else limit
+            segments.append(piece[:cut].strip())
+            piece = piece[cut:]
+        current += piece
+    if current.strip():
+        segments.append(current.strip())
+    return segments
+
+
+_edge_slots: Optional[asyncio.Semaphore] = None
+
+
+async def edge_segment(text: str, voice: str, rate_str: str, pitch_str: str) -> bytes:
+    global _edge_slots
+    if _edge_slots is None:
+        _edge_slots = asyncio.Semaphore(EDGE_MAX_CONNECTIONS)
+    last_error = None
+    for attempt in range(3):
+        async with _edge_slots:
+            try:
+                data = bytearray()
+                communicate = edge_tts.Communicate(text, voice, rate=rate_str, pitch=pitch_str)
+                async for chunk in communicate.stream():
+                    if chunk["type"] == "audio":
+                        data.extend(chunk["data"])
+                if data:
+                    return bytes(data)
+                last_error = "réponse vide"
+            except Exception as e:  # coupure réseau ou limitation : on réessaie
+                last_error = e
+        await asyncio.sleep(1 + attempt * 2)
+    raise RuntimeError(f"Segment non synthétisé : {last_error}")
+
+
 @app.post("/api/tts")
-async def generate_tts(req: TTSRequest, background_tasks: BackgroundTasks):
+async def generate_tts(req: TTSRequest):
     voice = req.voice
     for prefix in ("kokoro_", "piper_"):
         if voice.startswith(prefix) and not is_safe_name(voice[len(prefix):]):
@@ -187,20 +217,22 @@ async def generate_tts(req: TTSRequest, background_tasks: BackgroundTasks):
 
     if voice.startswith("kokoro_"):
         try:
-            from kokoro_tts import generate_kokoro_tts
+            from voix_kokoro import generate_kokoro_tts
         except ImportError:
             raise HTTPException(status_code=501, detail="Voix Kokoro indisponible : installez requirements-voix-locales.txt.")
-        response = await generate_kokoro_tts(req.text, voice[len("kokoro_"):], req.rate, req.pitch, str(CACHE_DIR))
-        background_tasks.add_task(ensure_aac_cached, response.body, ".wav")
+        try:
+            response = await generate_kokoro_tts(req.text, voice[len("kokoro_"):], req.rate, req.pitch, str(CACHE_DIR))
+        except ImportError as e:
+            log.warning("%s", e)
+            raise HTTPException(status_code=501, detail="Voix Kokoro indisponible : voir README (voix locales).")
         return response
 
     if voice.startswith("piper_"):
         try:
-            from piper_tts import generate_piper_tts
+            from voix_piper import generate_piper_tts
         except ImportError:
             raise HTTPException(status_code=501, detail="Voix Piper indisponible : installez requirements-voix-locales.txt.")
         response = await generate_piper_tts(req.text, voice[len("piper_"):], req.rate, req.pitch, str(CACHE_DIR))
-        background_tasks.add_task(ensure_aac_cached, response.body, ".wav")
         return response
 
     try:
@@ -209,21 +241,19 @@ async def generate_tts(req: TTSRequest, background_tasks: BackgroundTasks):
         if cache_file.exists():
             cached_data = cache_file.read_bytes()
             os.utime(cache_file)  # garde dans le cache les fichiers encore utilisés
-            background_tasks.add_task(ensure_aac_cached, cached_data, ".mp3")
             return Response(content=cached_data, media_type="audio/mpeg")
 
         rate_str = f"+{req.rate}%" if req.rate >= 0 else f"{req.rate}%"
         pitch_str = f"+{req.pitch}Hz" if req.pitch >= 0 else f"{req.pitch}Hz"
-        communicate = edge_tts.Communicate(req.text, voice, rate=rate_str, pitch=pitch_str)
-        audio_data = bytearray()
-        async for chunk in communicate.stream():
-            if chunk["type"] == "audio":
-                audio_data.extend(chunk["data"])
+        segments = split_for_tts(req.text)
+        if not segments:
+            raise HTTPException(status_code=400, detail="Texte vide.")
+        parts = await asyncio.gather(*(edge_segment(seg, voice, rate_str, pitch_str) for seg in segments))
+        audio_data = b"".join(parts)
         if not audio_data:
             raise HTTPException(status_code=502, detail="Aucune donnée audio reçue de Microsoft.")
         cache_file.write_bytes(audio_data)
-        background_tasks.add_task(ensure_aac_cached, bytes(audio_data), ".mp3")
-        return Response(content=bytes(audio_data), media_type="audio/mpeg")
+        return Response(content=audio_data, media_type="audio/mpeg")
     except HTTPException:
         raise
     except Exception as e:
@@ -388,7 +418,7 @@ async def merge_m4b(
                 raise HTTPException(status_code=413, detail="Livre trop volumineux pour la fusion.")
             chapter_paths.append(mp3_path)
             if codec != "copy":
-                cache_aac = CACHE_DIR / f"aac_{hashlib.md5(file_bytes).hexdigest()}.aac"
+                cache_aac = CACHE_DIR / f"aac{AAC_BITRATE}_{hashlib.md5(file_bytes).hexdigest()}.aac"
                 target_aac = os.path.join(temp_dir, f"chap_{i}.aac")
                 if cache_aac.exists():
                     shutil.copy2(cache_aac, target_aac)
@@ -396,16 +426,18 @@ async def merge_m4b(
                     to_transcode.append((i, mp3_path, target_aac, cache_aac))
                 aac_paths.append(target_aac)
 
-        durations = []
-        for chap_path in chapter_paths:
-            result = subprocess.run(
-                ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-                 "-of", "default=noprint_wrappers=1:nokey=1", chap_path],
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        async def probe_duration(chap_path):
+            proc = await asyncio.create_subprocess_exec(
+                "ffprobe", "-v", "error", "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1", chap_path,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            out, _ = await proc.communicate()
             try:
-                durations.append(float(result.stdout.strip()))
+                return float(out.decode().strip())
             except ValueError:
-                durations.append(0.0)
+                return 0.0
+
+        durations = await asyncio.gather(*(probe_duration(p) for p in chapter_paths))
 
         metadata_path = os.path.join(temp_dir, "metadata.txt")
         with open(metadata_path, "w", encoding="utf-8") as f:
@@ -432,7 +464,7 @@ async def merge_m4b(
             async def transcode(idx, src, dst, cache_dst):
                 async with sem:
                     proc = await asyncio.create_subprocess_exec(
-                        "ffmpeg", "-y", "-i", src, "-c:a", "aac", "-b:a", "128k", dst,
+                        "ffmpeg", "-y", "-i", src, "-vn", "-ac", "1", "-c:a", "aac", "-b:a", AAC_BITRATE, dst,
                         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
                     _, stderr = await proc.communicate()
                     if proc.returncode != 0:

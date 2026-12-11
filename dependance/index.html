@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src 'self' data: blob: https://flagcdn.com; media-src 'self' data: blob:; connect-src 'self' http://localhost:8000 http://127.0.0.1:8000 https://cdnjs.cloudflare.com data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
-    <title>audiolivreur.ai (v0.8.0) — Convertisseur Livre Audio Gratuit (EPUB, PDF en MP3 & M4B)</title>
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' http://localhost:8000 http://127.0.0.1:8000 https://cdnjs.cloudflare.com data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <title>audiolivreur.ai (v0.9.0) — Convertisseur Livre Audio Gratuit (EPUB, PDF en MP3 & M4B)</title>
     <meta name="description" content="Convertissez vos livres EPUB, PDF, DOCX et TXT en livres audio MP3 & M4B de haute qualité avec les voix neuronales Microsoft. 100% Gratuit, Privé et dans votre navigateur.">
     <meta name="keywords" content="livre audio, audiobook, convertisseur epub en mp3, pdf en mp3, synthése vocale, edge tts, text to speech, m4b generator, julien">
     <meta name="author" content="Julien">
@@ -32,16 +32,13 @@
     <link rel="shortcut icon" href="assets/favicon.ico">
     <link rel="apple-touch-icon" href="assets/app_icon.png">
 
-    <!-- FontAwesome Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" referrerpolicy="no-referrer">
 
     <!-- Stylesheet Neubrutalist -->
-    <link rel="stylesheet" href="css/style.css?v=0.8.0">
+    <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="css/style.css?v=0.9.0">
 
-    <!-- JSZip, pdf.js et mammoth sont chargés à la demande (voir FileParser.loadLibrary) -->
-    <script src="js/vendor/browser-id3-writer-4.4.0.js"></script>
-    <script src="js/cropper.min.js"></script>
-    <link rel="stylesheet" href="css/cropper.min.css">
+    <!-- JSZip, pdf.js, mammoth, Cropper, browser-id3-writer et le moteur de voix sont chargés à la demande (voir FileParser.loadLibrary) -->
 
     <!-- JSON-LD Structured Data for Google Search -->
     <script type="application/ld+json">
@@ -76,7 +73,7 @@
             </div>
             <div class="brand-text">
                 <p class="brand-title"><a href="https://github.com/jul1n/CalibAudio" target="_blank" rel="noopener" style="text-decoration:none; color:inherit;">audiolivreur.ai</a></p>
-                <span class="version">V 0.8.0 <span id="engineLabel" style="font-size: 0.75rem; font-weight: normal; color: var(--text-muted); margin-left: 2px;">(moteur local)</span></span>
+                <span class="version">V 0.9.0 <span id="engineLabel" style="font-size: 0.75rem; font-weight: normal; color: var(--text-muted); margin-left: 2px;">(moteur local)</span></span>
             </div>
         </div>
 
@@ -84,20 +81,20 @@
             <!-- Custom Language Selector -->
             <div class="custom-select-wrapper" id="langSelectorWrapper" style="position: relative; width: 160px;">
                 <button type="button" class="custom-select-btn input-neubrutal" id="langSelectorBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="langSelectorDropdown" aria-label="Langue de l'interface" style="width: 100%; font: inherit; color: inherit; text-align: left; padding: 0.3rem 0.5rem; border-radius: 6px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: space-between; background: white;">
-                    <span id="langSelectorCurrent" style="display: flex; align-items: center; gap: 6px;"><img src="https://flagcdn.com/w20/fr.png" alt="" style="width: 20px; border-radius: 2px;"> Français</span>
+                    <span id="langSelectorCurrent" style="display: flex; align-items: center; gap: 6px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAANCAIAAAAmMtkJAAAANElEQVQ4jWNkUAthQAWhHparJhahCT5IzH+/cQeaIBMDceA/NkFiNWMFo5pHNVNNMyM2QQC4tggfXOlT1gAAAABJRU5ErkJggg==" alt="" style="width: 20px; border-radius: 2px;"> Français</span>
                     <i class="fa-solid fa-chevron-down" style="font-size: 0.8rem;" aria-hidden="true"></i>
                 </button>
                 <div class="custom-select-dropdown" id="langSelectorDropdown" role="listbox" aria-label="Langue de l'interface" style="display: none; position: absolute; top: 100%; left: 0; min-width: 100%; white-space: nowrap; background: white; border: var(--border-width) solid var(--border-black); border-radius: 6px; margin-top: 4px; box-shadow: var(--shadow-hard-sm); z-index: 100; max-height: 300px; overflow-y: auto;">
-                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="fr" style="display: flex; align-items: center; gap: 6px;"><img src="https://flagcdn.com/w20/fr.png" alt="" style="width: 20px; border-radius: 2px;"> Français</div>
-                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="en" style="display: flex; align-items: center; gap: 6px;"><img src="https://flagcdn.com/w20/gb.png" alt="" style="width: 20px; border-radius: 2px;"> English</div>
-                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="es" style="display: flex; align-items: center; gap: 6px;"><img src="https://flagcdn.com/w20/es.png" alt="" style="width: 20px; border-radius: 2px;"> Español</div>
-                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="de" style="display: flex; align-items: center; gap: 6px;"><img src="https://flagcdn.com/w20/de.png" alt="" style="width: 20px; border-radius: 2px;"> Deutsch</div>
-                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="it" style="display: flex; align-items: center; gap: 6px;"><img src="https://flagcdn.com/w20/it.png" alt="" style="width: 20px; border-radius: 2px;"> Italiano</div>
-                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="pt" style="display: flex; align-items: center; gap: 6px;"><img src="https://flagcdn.com/w20/pt.png" alt="" style="width: 20px; border-radius: 2px;"> Português</div>
-                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="ru" style="display: flex; align-items: center; gap: 6px;"><img src="https://flagcdn.com/w20/ru.png" alt="" style="width: 20px; border-radius: 2px;"> Русский</div>
-                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="zh" style="display: flex; align-items: center; gap: 6px;"><img src="https://flagcdn.com/w20/cn.png" alt="" style="width: 20px; border-radius: 2px;"> 中文</div>
-                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="ja" style="display: flex; align-items: center; gap: 6px;"><img src="https://flagcdn.com/w20/jp.png" alt="" style="width: 20px; border-radius: 2px;"> 日本語</div>
-                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="ar" style="display: flex; align-items: center; gap: 6px;"><img src="https://flagcdn.com/w20/sa.png" alt="" style="width: 20px; border-radius: 2px;"> العربية</div>
+                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="fr" style="display: flex; align-items: center; gap: 6px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAANCAIAAAAmMtkJAAAANElEQVQ4jWNkUAthQAWhHparJhahCT5IzH+/cQeaIBMDceA/NkFiNWMFo5pHNVNNMyM2QQC4tggfXOlT1gAAAABJRU5ErkJggg==" alt="" style="width: 20px; border-radius: 2px;"> Français</div>
+                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="en" style="display: flex; align-items: center; gap: 6px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAKCAMAAACDi47UAAAATlBMVEUBIWn88/XQd4z0ztRbbZyrtc2qtc3IEC7AyNrYVWrZ3ehcZpbyxs321drGboVJVInFzN3U2eb8/P3y3OLy9PjT1+REXJFAWI7WTmTzytGKk7Q7AAAAaUlEQVQI123OSQ6AIAwF0ALVikyK8/0valviwoS/IX3kpwXvZgTOQDTKi/Z+oOTGDYP1cbn4T3hFQaWTaeIcWzKVyCSzHzIDddJHre/cJKomba0OcC7O2yCLcI0+F6ZL6TsJZ2Wm//HML3AEBd1F6JYKAAAAAElFTkSuQmCC" alt="" style="width: 20px; border-radius: 2px;"> English</div>
+                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="es" style="display: flex; align-items: center; gap: 6px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAANCAIAAAAmMtkJAAAAlElEQVQ4jWNcKyrJQC5gIlsnpZoZn09mI1szi7DWL2T+h/ss155yy/P+lNb/QVAzirOfnGZ5cYXp51neB281n98nbDOK5nfs+hfOs3xiUfzDV/DyjBbDH1I0M71k/8sjsvmp6oezi5i4BP//JUXzK7XvYoKcXsIXf38/9UDtPyM7Ac1YQvv///+MjIwE9EE0D80UBgCthjCrdYTNwgAAAABJRU5ErkJggg==" alt="" style="width: 20px; border-radius: 2px;"> Español</div>
+                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="de" style="display: flex; align-items: center; gap: 6px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAMCAYAAABiDJ37AAAAKElEQVQ4jWNkYGD4z0BFwERNw4aGgSx3qWzg4Pcy1Q1k/H9uNB1SCACsCwTBHUPRZgAAAABJRU5ErkJggg==" alt="" style="width: 20px; border-radius: 2px;"> Deutsch</div>
+                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="it" style="display: flex; align-items: center; gap: 6px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAANBAMAAABbflNtAAAAD1BMVEUAkkZVtoPOKzfecHj///+OE5vxAAAAFklEQVQI12NgYGAQcXFxVlJSYhgETACHHRCCY3/exgAAAABJRU5ErkJggg==" alt="" style="width: 20px; border-radius: 2px;"> Italiano</div>
+                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="pt" style="display: flex; align-items: center; gap: 6px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAANCAMAAACejr5sAAAAUVBMVEX/AAAAZgDxcADznQ3zaCz9ODX8HAD0SwBNkQCrxwAmewBhlQD4bSvhzcVypADG0ejwvAD6NgD0TSf7Syd8qwDpbCn1PDCTkyLm6vTl6vPZ4gCpL71WAAAASUlEQVQY02NghAIGZECqIAc3uyC6IKeokDAPE6oglxSrhCQrExuKIB8fCz8/CzMTqkoRFl5eHmY2NDPFxViZBTBtZ2KnwPGoggA8QwI4Ymey6QAAAABJRU5ErkJggg==" alt="" style="width: 20px; border-radius: 2px;"> Português</div>
+                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="ru" style="display: flex; align-items: center; gap: 6px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAANBAMAAABbflNtAAAAFVBMVEUAOaZGNHlHNHhUesNVe8PVKx7///8ORxkaAAAAH0lEQVQI12NIgwMGgkxnYygwYSAIFAWhQIghFA4IMgGS4CAD2fKBXAAAAABJRU5ErkJggg==" alt="" style="width: 20px; border-radius: 2px;"> Русский</div>
+                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="zh" style="display: flex; align-items: center; gap: 6px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAANBAMAAABbflNtAAAAHlBMVEXuHCXxQB7xSB3zYhnvLiHyVBv//wD5rg31fRX7zQhROM0FAAAALUlEQVQI12NgYGBwYIACJoYGKIvFMoBRAcouM4DJMxgqMCnAOQFwFoMAA5UAAERNAuqPI4oeAAAAAElFTkSuQmCC" alt="" style="width: 20px; border-radius: 2px;"> 中文</div>
+                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="ja" style="display: flex; align-items: center; gap: 6px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAANBAMAAABbflNtAAAAG1BMVEX///+8AC3EH0bJM1fXaIL66+7hj6Ltusa9BzJnmT8QAAAAL0lEQVQI12NgwAnK0mGsYEFBUyjTUVBQBMpUFBQUgjIbBQUlMEWR1CKZgGQuJgAAgvAFYoodbs4AAAAASUVORK5CYII=" alt="" style="width: 20px; border-radius: 2px;"> 日本語</div>
+                    <div class="custom-select-option" role="option" tabindex="-1" aria-selected="false" data-value="ar" style="display: flex; align-items: center; gap: 6px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAANCAMAAACejr5sAAAAM1BMVEUAVDAydVgRXz0kbEwrcVNZkHg7fGBAf2RDgWZNh25QiXFOiG8dZ0cMXDlnmYN+qJaMsaErFuFIAAAAPElEQVQYGa3BSRKAIAwEwMmeAIr/f63lKXeLbpygkUuTyB0ta9uYWTnR6jGxO6oMbQk70yVg/KLxGYoTXsh8AUuy4lv5AAAAAElFTkSuQmCC" alt="" style="width: 20px; border-radius: 2px;"> العربية</div>
                 </div>
             </div>
             <button id="btnPwaInstall" class="pill-btn hidden" data-i18n="nav_install">
@@ -459,11 +456,9 @@
 
     <div id="srStatus" class="sr-only" role="status" aria-live="polite"></div>
 
-    <!-- Application Scripts (cache busting v0.8.0) -->
-    <script src="js/i18n.js?v=0.8.0"></script>
-    <script src="js/parsers/fileParser.js?v=0.8.0"></script>
-    <script src="js/tts/webSpeechTts.js?v=0.8.0"></script>
-    <script src="js/tts/edgeTts.js?v=0.8.0"></script>
-    <script src="js/app.js?v=0.8.0"></script>
+    <!-- Application Scripts (cache busting v0.9.0) -->
+    <script src="js/i18n.js?v=0.9.0"></script>
+    <script src="js/parsers/fileParser.js?v=0.9.0"></script>
+    <script src="js/app.js?v=0.9.0"></script>
 </body>
 </html>
