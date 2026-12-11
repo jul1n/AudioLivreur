@@ -228,6 +228,9 @@ document.addEventListener('DOMContentLoaded', () => {
             langCurrent.innerHTML = initialOpt.innerHTML;
             initialOpt.setAttribute('aria-selected', 'true');
         }
+        // Les langues autres que fr/en se chargent à la demande : l'interface est remise à jour
+        // à chaque événement languageChanged émis par i18n.js.
+        window.addEventListener('languageChanged', updateInterfaceAfterLangChange);
         window.applyTranslations(savedLang);
         updateInterfaceAfterLangChange();
 
@@ -423,6 +426,13 @@ document.addEventListener('DOMContentLoaded', () => {
             toast.style.opacity = '0';
             toast.style.transform = 'translateY(20px)';
         }, 4000);
+    }
+
+    // Les anciennes transitions chime4 à chime15 étaient des copies des trois sons de base :
+    // chime4, 7, 10, 13 = chime1 ; chime5, 8, 11, 14 = chime2 ; chime6, 9, 12, 15 = chime3.
+    function normalizeChime(value) {
+        const m = /^chime(\d+)$/.exec(value || '');
+        return m ? `chime${((parseInt(m[1], 10) - 1) % 3) + 1}` : value;
     }
 
     if (elements.selectTransition) {
@@ -1171,7 +1181,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 voice: elements.selectVoice.value,
                 rate: parseInt(elements.rangeRate.value),
                 pitch: parseInt(elements.rangePitch.value),
-                threads: parseInt(document.getElementById('selectSpeed').value),
+                threads: parseInt(elements.selectThreads?.value || '10', 10),
                 transition: elements.selectTransition.value
             },
             chapters: currentBookData.chapters.map(ch => ({ title: ch.title, text: ch.text })),
@@ -1290,8 +1300,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 elements.valRate.textContent = `${data.settings.rate >= 0 ? '+' : ''}${data.settings.rate}%`;
                 elements.rangePitch.value = data.settings.pitch || 0;
                 elements.valPitch.textContent = `${data.settings.pitch >= 0 ? '+' : ''}${data.settings.pitch}Hz`;
-                document.getElementById('selectSpeed').value = data.settings.threads || 10;
-                elements.selectTransition.value = data.settings.transition || "chime3";
+                if (elements.selectThreads) { elements.selectThreads.value = String(data.settings.threads || 10); if (!elements.selectThreads.value) elements.selectThreads.value = '10'; }
+                elements.selectTransition.value = normalizeChime(data.settings.transition || "chime3");
                 
                 const matchedLang = data.settings.voice.startsWith("kokoro_") ? "fr" : (data.settings.voice.startsWith("piper_") ? "fr" : data.settings.voice.split('-').slice(0, 2).join('-'));
                 elements.selectLanguage.value = matchedLang.split('-')[0];

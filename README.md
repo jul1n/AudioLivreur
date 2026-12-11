@@ -40,7 +40,7 @@ Vous avez des dizaines d'ebooks ou de documents PDF que vous n'avez pas le temps
 - **Écoute progressive** : Écoutez chaque chapitre dès qu'il est terminé directement depuis la file d'attente de génération avec affichage du décompte de temps.
 - **Fusion M4B avancée** : Choisissez entre le mode standard (Encodage AAC de haute compatibilité) et le mode ultra-rapide (Copie directe).
 - **Support multilingue** : Interface et voix disponibles dans 10 langues traduites (Français, Anglais, Espagnol, Allemand, Italien, Portugais, Russe, Chinois, Japonais, Arabe).
-- **Transitions immersives** : Ajoutez plus de 15 transitions sonores personnalisées (jingles, bol tibétain, page tournée, craquement de vinyle, etc.) ou du silence profond entre vos chapitres.
+- **Transitions immersives** : Ajoutez entre vos chapitres une des 3 clochettes de transition, ou un silence.
 - **Métadonnées intégrées** : Couverture, Auteur, Titre et Numéro de chapitre sont injectés automatiquement dans les fichiers audio.
 - **Design "Neubrutalist"** : Une interface utilisateur moderne, fluide et réactive.
 
