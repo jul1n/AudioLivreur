@@ -1,8 +1,15 @@
-# Voix hors ligne facultatives (Kokoro et Piper). Téléchargement volumineux (PyTorch).
+# Voix hors ligne facultatives (Kokoro et Piper), sans PyTorch.
 # Installation : python -m pip install -r requirements-voix-locales.txt
+# Modèles à placer dans dependance/models (ou Documents, ou AUDIOLIVREUR_MODELS) :
+#   Kokoro : kokoro-v1.0.int8.onnx et voices-v1.0.bin
+#            (https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0)
+#   Piper  : <voix>.onnx et <voix>.onnx.json (https://huggingface.co/rhasspy/piper-voices)
 -r requirements.txt
-kokoro>=0.9
+kokoro-onnx>=0.4
+piper-tts>=1.3,<1.9  # la 1.9.0 plante sous Windows (données espeak-ng introuvables)
 soundfile>=0.12
 numpy
-torch
-piper-tts>=1.3
+# Ancien moteur Kokoro (PyTorch, plus de 1 Go une fois installé) : seulement si vous gardez
+# kokoro-v1_0.pth. Décommentez alors les deux lignes suivantes.
+# kokoro>=0.9
+# torch
