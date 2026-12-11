@@ -97,6 +97,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (document.getElementById('demoBanner')) document.getElementById('demoBanner').style.display = 'flex';
         if (document.getElementById('modeWebBox')) document.getElementById('modeWebBox').style.display = 'block';
         if (document.getElementById('modeLocalBox')) document.getElementById('modeLocalBox').style.display = 'none';
+        // Sans serveur local : pas d'historique des projets ni de « moteur local »
+        const btnHistory = document.getElementById('btnHistory');
+        if (btnHistory) btnHistory.style.display = 'none';
+        const engineLabel = document.getElementById('engineLabel');
+        if (engineLabel) engineLabel.textContent = '(version web)';
         
         // Header Text for Web
         const topBadge = document.getElementById('topDemoBadge');
