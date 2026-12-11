@@ -52,6 +52,7 @@ jobs:
         run: |
           git clone -q --depth 1 --branch "$FFMPEG_VERSION" https://github.com/FFmpeg/FFmpeg.git ffsrc
           cd ffsrc
+          ls -l /mingw64/lib/libmp3lame* /mingw64/include/lame/ || true
           ./configure \
             --arch=x86_64 --target-os=mingw32 \
             --pkg-config-flags=--static --extra-ldflags=-static \
@@ -66,7 +67,8 @@ jobs:
             --enable-encoder=aac,libmp3lame,mjpeg \
             --enable-muxer=ipod,mp4,mov,mp3 \
             --enable-filter=aresample,aformat,anull,null,scale,format \
-            --enable-bsf=aac_adtstoasc
+            --enable-bsf=aac_adtstoasc \
+            || { tail -40 ffbuild/config.log; exit 1; }
           make -j"$(nproc)" ffmpeg.exe
           strip ffmpeg.exe
           mkdir -p ../ffmpeg-minimal
