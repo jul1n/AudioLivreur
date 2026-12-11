@@ -102,3 +102,5 @@ class WebSpeechTtsClient {
         });
     }
 }
+
+window.WebSpeechTtsClient = WebSpeechTtsClient;

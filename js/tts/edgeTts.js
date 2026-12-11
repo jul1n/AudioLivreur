@@ -1300,3 +1300,5 @@ class EdgeTtsClient {
         }
     }
 }
+
+window.EdgeTtsClient = EdgeTtsClient;
