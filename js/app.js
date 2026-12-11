@@ -1,7 +1,17 @@
-﻿document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', () => {
     const isGitHubPages = window.location.hostname.includes('github.io');
+    // Échappe le texte venant d'un fichier importé ou d'un projet enregistré
+    // (titres, auteurs, identifiants) avant de l'insérer dans du HTML.
+    const escapeHtml = (value) => String(value ?? '').replace(/[&<>"'`]/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;'
+    })[c]);
+
+    // Sur GitHub Pages, le serveur local éventuel est appelé explicitement ; en local, adresse relative.
+    const LOCAL_API = isGitHubPages ? 'http://localhost:8000' : '';
+
     const ttsClient = isGitHubPages ? new WebSpeechTtsClient() : new EdgeTtsClient();
     let currentBookData = null;
+    let currentProjectId = null;
     let generatedAudioFiles = [];
     let isConverting = false;
     let cancelRequested = false;
@@ -29,6 +39,13 @@
         valRate: document.getElementById('valRate'),
         rangePitch: document.getElementById('rangePitch'),
         valPitch: document.getElementById('valPitch'),
+        btnHistory: document.getElementById('btnHistory'),
+        historyModalOverlay: document.getElementById('historyModalOverlay'),
+        btnCloseHistoryModal: document.getElementById('btnCloseHistoryModal'),
+        historyListContainer: document.getElementById('historyListContainer'),
+        btnToggleAdvanced: document.getElementById('btnToggleAdvanced'),
+        lblToggleAdvanced: document.getElementById('lblToggleAdvanced'),
+        advancedSettingsBlock: document.getElementById('advancedSettingsBlock'),
 
         dropzoneCard: document.getElementById('dropzoneCard'),
         dropzone: document.getElementById('dropzone'),
@@ -38,6 +55,7 @@
         bookDetailsCard: document.getElementById('bookDetailsCard'),
         coverPreview: document.getElementById('coverPreview'),
         coverPlaceholderIcon: document.getElementById('coverPlaceholderIcon'),
+        btnCropCover: document.getElementById('btnCropCover'),
         metaTitle: document.getElementById('metaTitle'),
         metaAuthor: document.getElementById('metaAuthor'),
         statChapters: document.getElementById('statChapters'),
@@ -74,16 +92,78 @@
         btnOpenModalCredits: document.getElementById('btnOpenModalCredits')
     };
 
+    // Ajustement de l'interface (Web vs Local)
+    if (isGitHubPages) {
+        if (document.getElementById('demoBanner')) document.getElementById('demoBanner').style.display = 'flex';
+        if (document.getElementById('modeWebBox')) document.getElementById('modeWebBox').style.display = 'block';
+        if (document.getElementById('modeLocalBox')) document.getElementById('modeLocalBox').style.display = 'none';
+        // Sans serveur local : pas d'historique des projets ni de « moteur local »
+        const btnHistory = document.getElementById('btnHistory');
+        if (btnHistory) btnHistory.style.display = 'none';
+        const engineLabel = document.getElementById('engineLabel');
+        if (engineLabel) engineLabel.textContent = '(version web)';
+        
+        // Header Text for Web
+        const topBadge = document.getElementById('topDemoBadge');
+        if (topBadge) {
+            topBadge.innerHTML = '🌐 Démo Web &bull; Voix Système';
+        }
+    } else {
+        if (document.getElementById('demoBanner')) document.getElementById('demoBanner').style.display = 'none';
+        if (document.getElementById('modeWebBox')) document.getElementById('modeWebBox').style.display = 'none';
+        if (document.getElementById('modeLocalBox')) document.getElementById('modeLocalBox').style.display = 'block';
+        
+        // Header Text for Local
+        const topBadge = document.getElementById('topDemoBadge');
+        if (topBadge) {
+            topBadge.innerHTML = '🚀 Moteur Local Activé';
+            topBadge.removeAttribute('data-i18n'); // prevent i18n from overriding
+        }
+        
+        // Voice label change for Local
+        const voiceLabel = document.querySelector('label[data-i18n="voice_local_label"]');
+        if (voiceLabel) {
+            voiceLabel.innerHTML = '<i class="fa-solid fa-microphone-lines"></i> Voix';
+            voiceLabel.removeAttribute('data-i18n'); // prevent i18n from overriding
+        }
+    }
+
     // Custom UI Language Selector
     const langBtn = document.getElementById('langSelectorBtn');
     const langDropdown = document.getElementById('langSelectorDropdown');
     const langCurrent = document.getElementById('langSelectorCurrent');
     
     if (langBtn && langDropdown && langCurrent) {
+        const langOptions = () => [...langDropdown.querySelectorAll('.custom-select-option')];
+        const markSelectedLang = (val) => langOptions().forEach(o =>
+            o.setAttribute('aria-selected', o.getAttribute('data-value') === val ? 'true' : 'false'));
+        const openLangMenu = () => {
+            langDropdown.style.display = 'block';
+            langBtn.setAttribute('aria-expanded', 'true');
+            const current = langDropdown.querySelector('[aria-selected="true"]') || langOptions()[0];
+            if (current) current.focus();
+        };
+        const closeLangMenu = (returnFocus = false) => {
+            langDropdown.style.display = 'none';
+            langBtn.setAttribute('aria-expanded', 'false');
+            if (returnFocus) langBtn.focus();
+        };
         langBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            const isHidden = langDropdown.style.display === 'none';
-            langDropdown.style.display = isHidden ? 'block' : 'none';
+            if (langDropdown.style.display === 'none') openLangMenu(); else closeLangMenu();
+        });
+        langBtn.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openLangMenu(); }
+        });
+        langDropdown.addEventListener('keydown', (e) => {
+            const opts = langOptions();
+            const i = opts.indexOf(document.activeElement);
+            if (e.key === 'ArrowDown') { e.preventDefault(); opts[(i + 1) % opts.length].focus(); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); opts[(i - 1 + opts.length) % opts.length].focus(); }
+            else if (e.key === 'Home') { e.preventDefault(); opts[0].focus(); }
+            else if (e.key === 'End') { e.preventDefault(); opts[opts.length - 1].focus(); }
+            else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (i >= 0) opts[i].click(); }
+            else if (e.key === 'Escape' || e.key === 'Tab') { closeLangMenu(e.key === 'Escape'); }
         });
 
         document.querySelectorAll('.custom-select-option').forEach(opt => {
@@ -91,7 +171,8 @@
                 const val = opt.getAttribute('data-value');
                 // Update current text to match selected option HTML but keep the chevron
                 langCurrent.innerHTML = opt.innerHTML;
-                langDropdown.style.display = 'none';
+                markSelectedLang(val);
+                closeLangMenu(true);
                 localStorage.setItem('audiolivreur_lang', val);
                 window.applyTranslations(val);
                 if (typeof updateInterfaceAfterLangChange === 'function') {
@@ -109,9 +190,7 @@
         });
 
         // Close when clicking outside
-        document.addEventListener('click', () => {
-            langDropdown.style.display = 'none';
-        });
+        document.addEventListener('click', () => closeLangMenu());
     }
 
     // Fonction de mise à jour des textes dynamiques post-traduction
@@ -124,7 +203,7 @@
             }
             if (currentBookData && currentBookData.chapters.length > 0 && !isConverting) {
                 // Update badge words label
-                const totalWords = currentBookData.chapters.reduce((sum, ch) => sum + ch.text.split(/\\s+/).length, 0);
+                const totalWords = currentBookData.chapters.reduce((sum, ch) => sum + ch.text.split(/\s+/).length, 0);
                 const totalMinutes = Math.round(totalWords / 150);
                 // Les statistiques globales (statChapters, statWords, statEstTime) sont déjà traduites
                 // par la fonction applyTranslations via leurs attributs data-i18n respectifs.
@@ -134,8 +213,8 @@
                 currentBookData.chapters.forEach((ch, idx) => {
                     const badge = document.getElementById(`chapter-badge-${idx}`);
                     if(badge) {
-                        const wordCount = ch.text.split(/\\s+/).length;
-                        badge.innerHTML = `<span id="chapter-status-${idx}"><i class="fa-solid fa-clock" style="color:var(--text-muted)"></i></span> &nbsp;${wordCount.toLocaleString()} ${window.t('stat_words')}`;
+                        const wordCount = ch.text.split(/\s+/).length;
+                        badge.innerHTML = `<span id="chapter-status-${idx}"><i class="fa-solid fa-clock" style="color:var(--text-muted)"></i></span> &nbsp;${wordCount.toLocaleString('fr-FR')} ${window.t('stat_words')}`;
                     }
                 });
             }
@@ -152,7 +231,11 @@
         const initialOpt = document.querySelector(`.custom-select-option[data-value="${savedLang}"]`);
         if (initialOpt && langCurrent) {
             langCurrent.innerHTML = initialOpt.innerHTML;
+            initialOpt.setAttribute('aria-selected', 'true');
         }
+        // Les langues autres que fr/en se chargent à la demande : l'interface est remise à jour
+        // à chaque événement languageChanged émis par i18n.js.
+        window.addEventListener('languageChanged', updateInterfaceAfterLangChange);
         window.applyTranslations(savedLang);
         updateInterfaceAfterLangChange();
 
@@ -163,6 +246,8 @@
         elements.toggleM4b.classList.remove('active');
         elements.formatHint.innerHTML = window.t('format_hint_text');
         if (elements.lblDownloadFormat) elements.lblDownloadFormat.textContent = `.zip MP3`;
+        const m4bOpts = document.getElementById('m4bOptionsContainer');
+        if (m4bOpts) m4bOpts.style.display = 'none';
     });
 
     elements.toggleM4b.addEventListener('click', () => {
@@ -171,6 +256,8 @@
         elements.toggleMp3.classList.remove('active');
         elements.formatHint.innerHTML = window.t('format_m4b_hint_text') || `🔥 <strong>Mode M4B Unique (Attention les cuisses !) :</strong> Ton navigateur va faire de la musculation intensive pour tout fusionner. Risque de faire chauffer ton PC ou ton smartphone en mode radiateur d'appoint ! 🏋️‍♂️🔥`;
         if (elements.lblDownloadFormat) elements.lblDownloadFormat.textContent = `.m4b Unique`;
+        const m4bOpts = document.getElementById('m4bOptionsContainer');
+        if (m4bOpts) m4bOpts.style.display = 'block';
     });
 
     const sampleTextsByLang = {
@@ -200,6 +287,38 @@
     function closeModal() {
         elements.modalOverlay.classList.add('hidden');
     }
+
+    // Accessibilité des fenêtres modales : focus à l'ouverture, Tab confiné, Échap pour fermer,
+    // retour du focus sur le bouton d'origine à la fermeture.
+    const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    document.querySelectorAll('.modal-overlay, #cropperModal').forEach(overlay => {
+        let opener = null;
+        new MutationObserver(() => {
+            const visible = !overlay.classList.contains('hidden');
+            if (visible && !overlay.dataset.open) {
+                overlay.dataset.open = '1';
+                opener = document.activeElement;
+                const first = overlay.querySelector('.modal-close-btn') || overlay.querySelector(FOCUSABLE);
+                if (first) setTimeout(() => first.focus(), 0);
+            } else if (!visible && overlay.dataset.open) {
+                delete overlay.dataset.open;
+                if (opener && document.contains(opener)) opener.focus();
+            }
+        }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+        overlay.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                const cancel = overlay.querySelector('#btnCancelCrop');
+                if (cancel) cancel.click(); else overlay.classList.add('hidden');
+                return;
+            }
+            if (e.key !== 'Tab') return;
+            const items = [...overlay.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent !== null);
+            if (!items.length) return;
+            const first = items[0], last = items[items.length - 1];
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        });
+    });
 
     elements.btnCloseModal.addEventListener('click', closeModal);
     elements.modalOverlay.addEventListener('click', (e) => {
@@ -282,6 +401,15 @@
         entry.textContent = `[${timeStr}] ${msg}`;
         elements.consoleLogs.appendChild(entry);
         elements.consoleLogs.scrollTop = elements.consoleLogs.scrollHeight;
+        if (type === 'success' || type === 'error') announce(msg);
+    }
+
+    // Annonce un message aux lecteurs d'écran (zone aria-live #srStatus)
+    function announce(msg) {
+        const region = document.getElementById('srStatus');
+        if (!region) return;
+        region.textContent = '';
+        setTimeout(() => { region.textContent = msg; }, 50);
     }
 
     function showToast(msg, isError = false) {
@@ -289,6 +417,8 @@
         if (!toast) {
             toast = document.createElement('div');
             toast.id = 'appToast';
+            toast.setAttribute('role', 'status');
+            toast.setAttribute('aria-live', 'polite');
             toast.style.cssText = 'position:fixed; bottom:20px; right:20px; z-index:9999; padding:12px 20px; border-radius:10px; font-weight:700; font-family:sans-serif; border:3px solid #0f0f0f; box-shadow:4px 4px 0px #0f0f0f; transition:all 0.3s; opacity:0; transform:translateY(20px);';
             document.body.appendChild(toast);
         }
@@ -301,6 +431,13 @@
             toast.style.opacity = '0';
             toast.style.transform = 'translateY(20px)';
         }, 4000);
+    }
+
+    // Les anciennes transitions chime4 à chime15 étaient des copies des trois sons de base :
+    // chime4, 7, 10, 13 = chime1 ; chime5, 8, 11, 14 = chime2 ; chime6, 9, 12, 15 = chime3.
+    function normalizeChime(value) {
+        const m = /^chime(\d+)$/.exec(value || '');
+        return m ? `chime${((parseInt(m[1], 10) - 1) % 3) + 1}` : value;
     }
 
     if (elements.selectTransition) {
@@ -326,7 +463,11 @@
         try {
             const testText = sampleTextsByLang[lang] || sampleTextsByLang['fr'];
             await ttsClient.testVoice(testText, { voice, rate, pitch }, (status) => {
-                elements.btnTestVoice.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${status}`;
+                if (voice.startsWith('kokoro_') && status.includes('Connexion')) {
+                    elements.btnTestVoice.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Chargement IA (1er lancement lent)...`;
+                } else {
+                    elements.btnTestVoice.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${status}`;
+                }
             });
             showToast(window.t('toast_test_playing') || "Lecture audio en cours...");
         } catch (err) {
@@ -405,6 +546,7 @@
             `;
 
             currentBookData = await FileParser.parse(file);
+            document.getElementById('coverContainer').style.height = '';
             log(window.t('msg_book_ready', { chapters: currentBookData.chapters.length, words: 0 }), 'success');
 
             // Auto-détection de la langue
@@ -423,17 +565,20 @@
             
             const totalWords = currentBookData.chapters.reduce((sum, ch) => sum + ch.text.split(/\s+/).length, 0);
             elements.statChapters.textContent = currentBookData.chapters.length;
-            elements.statWords.textContent = totalWords.toLocaleString();
+            elements.statWords.textContent = totalWords.toLocaleString('fr-FR');
             const totalMinutes = Math.round(totalWords / 150);
-            elements.statEstTime.textContent = totalMinutes > 60 ? `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}min` : `${totalMinutes} min`;
+            const minLabel = window.t('stat_time_min') || "min";
+            elements.statEstTime.textContent = totalMinutes > 60 ? `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60} ${minLabel}` : `${totalMinutes} ${minLabel}`;
 
             if (currentBookData.coverUrl) {
                 elements.coverPreview.src = currentBookData.coverUrl;
                 elements.coverPreview.classList.remove('hidden');
                 elements.coverPlaceholderIcon.classList.add('hidden');
+                if (elements.btnCropCover) elements.btnCropCover.classList.remove('hidden');
             } else {
                 elements.coverPreview.classList.add('hidden');
                 elements.coverPlaceholderIcon.classList.remove('hidden');
+                if (elements.btnCropCover) elements.btnCropCover.classList.add('hidden');
             }
 
             elements.chaptersList.innerHTML = '';
@@ -443,13 +588,29 @@
                 item.id = `chapter-row-${idx}`;
                 const wordCount = ch.text.split(/\s+/).length;
                 item.innerHTML = `
-                    <span><strong>${idx + 1}.</strong> <span class="chapter-title"></span></span>
-                    <span id="chapter-badge-${idx}" class="pill-badge" style="font-size:0.75rem; transition: background-color 0.3s;"><span id="chapter-status-${idx}"><i class="fa-solid fa-clock" style="color:var(--text-muted)"></i></span> &nbsp;${wordCount.toLocaleString()} ${window.t('stat_words')}</span>
+                    <span><strong>${idx + 1}.</strong> ${escapeHtml(ch.title)}</span>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <span id="chapter-play-${idx}" style="display:none; align-items:center; gap:6px; cursor:pointer;" title="${window.t('play_chapter_title')}">
+                            <span id="chapter-play-icon-${idx}"><i class="fa-solid fa-circle-play fa-xl" style="color:var(--accent-mint)"></i></span>
+                            <span id="chapter-play-time-${idx}" style="font-size:0.75rem; color:var(--text-muted); font-family:monospace; display:none;"></span>
+                        </span>
+                        <span id="chapter-badge-${idx}" class="pill-badge" style="font-size:0.75rem; transition: background-color 0.3s;"><span id="chapter-status-${idx}"><i class="fa-solid fa-clock" style="color:var(--text-muted)"></i></span> &nbsp;${wordCount.toLocaleString('fr-FR')} ${window.t('stat_words')}</span>
+                    </div>
                 `;
-                // Le titre vient du fichier importé (EPUB, DOCX…) : texte brut, jamais interprété comme HTML
-                item.querySelector('.chapter-title').textContent = ch.title;
                 elements.chaptersList.appendChild(item);
             });
+
+            currentProjectId = 'proj_' + Date.now();
+            saveProjectToServer();
+
+            // Expand advanced settings automatically on book load
+            if (elements.advancedSettingsBlock && elements.advancedSettingsBlock.classList.contains('hidden')) {
+                elements.advancedSettingsBlock.classList.remove('hidden');
+                if (elements.lblToggleAdvanced) {
+                    elements.lblToggleAdvanced.setAttribute('data-i18n', 'adv_settings_hide');
+                    elements.lblToggleAdvanced.textContent = window.t('adv_settings_hide');
+                }
+            }
 
             elements.dropzoneCard.classList.add('hidden');
             elements.bookDetailsCard.classList.remove('hidden');
@@ -463,6 +624,17 @@
 
     function resetToDropzone() {
         currentBookData = null;
+        currentProjectId = null;
+        
+        // Collapse advanced settings on reset
+        if (elements.advancedSettingsBlock && !elements.advancedSettingsBlock.classList.contains('hidden')) {
+            elements.advancedSettingsBlock.classList.add('hidden');
+            if (elements.lblToggleAdvanced) {
+                elements.lblToggleAdvanced.setAttribute('data-i18n', 'adv_settings_show');
+                elements.lblToggleAdvanced.textContent = window.t('adv_settings_show');
+            }
+        }
+        
         if (elements.fileInput) {
             elements.fileInput.value = ''; // Reset the input so the same file can trigger 'change'
         }
@@ -475,7 +647,7 @@
         elements.dropzone.innerHTML = `
             <div class="dropzone-icon-box"><i class="fa-solid fa-cloud-arrow-up"></i></div>
             <h2 data-i18n="dz_title">${window.t('dz_title') || "Glissez-déposez votre livre ici"}</h2>
-            <p style="color:var(--text-muted); font-weight:500;" data-i18n="dz_formats">${window.t('dz_formats') || "Formats acceptés : <strong>EPUB, PDF, DOCX, TXT, MOBI</strong>"}</p>
+            <p style="color:var(--text-muted); font-weight:500;" data-i18n="dz_formats">${window.t('dz_formats') || "Formats acceptés : <strong>EPUB, PDF, DOCX, TXT, MD</strong>"}</p>
             <button class="btn-main" id="btnBrowseReload" data-i18n="dz_browse_btn">
                 ${window.t('dz_browse_btn') || "<i class=\"fa-solid fa-folder-open\"></i> Parcourir les fichiers"}
             </button>
@@ -487,8 +659,13 @@
     elements.btnNewConversion.addEventListener('click', resetToDropzone);
 
     if (elements.metricsGrid) {
-        elements.metricsGrid.addEventListener('click', () => {
+        const toggleConsole = () => {
             elements.consoleLogs.classList.toggle('hidden');
+            elements.metricsGrid.setAttribute('aria-expanded', String(!elements.consoleLogs.classList.contains('hidden')));
+        };
+        elements.metricsGrid.addEventListener('click', toggleConsole);
+        elements.metricsGrid.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleConsole(); }
         });
     }
 
@@ -524,7 +701,7 @@
         let processedWordsOverall = 0;
         const startTime = Date.now();
 
-        elements.metricWords.textContent = `0 / ${totalWordsOverall.toLocaleString()}`;
+        elements.metricWords.textContent = `0 / ${totalWordsOverall.toLocaleString('fr-FR')}`;
 
         const maxThreads = parseInt(elements.selectThreads.value) || 5;
         let currentIndex = 0;
@@ -569,7 +746,11 @@
                 const chapWords = chapter.text.split(/\s+/).length;
                 
                 const funnyStatus = getRandomFunnyMessage();
-                document.getElementById('progressStatusText').textContent = window.t('msg_chap_progress', { i: i + 1, total: totalChapters, funny: funnyStatus });
+                let statusMsg = window.t('msg_chap_progress', { i: i + 1, total: totalChapters, funny: funnyStatus });
+                if (voice.startsWith('kokoro_') && i === 0) {
+                    statusMsg += " ⏳ (Initialisation IA Kokoro... Cela peut prendre plusieurs minutes au 1er lancement)";
+                }
+                document.getElementById('progressStatusText').textContent = statusMsg;
                 
                 // Maj UI Chapitre en cours
                 const row = document.getElementById(`chapter-row-${i}`);
@@ -618,6 +799,7 @@
                     const filename = `${(i + 1).toString().padStart(3, '0')}_${safeTitle || chapFallback}.${currentFormat === 'm4b' ? 'm4b' : 'mp3'}`;
 
                     generatedAudioFiles.push({ filename, title: chapter.title, blob: audioBlob, rawBlob: rawAudioBlob, index: i });
+                    saveProjectToServer();
                     processedWordsOverall += chapWords;
                     
                     const elapsedSec = (Date.now() - startTime) / 1000;
@@ -628,10 +810,22 @@
                     const percent = Math.round((processedWordsOverall / totalWordsOverall) * 100);
                     elements.progressBarFill.style.width = `${percent}%`;
                     elements.progressPercentText.textContent = `${percent}%`;
+                    const progressBar = document.getElementById('progressBar');
+                    if (progressBar) progressBar.setAttribute('aria-valuenow', String(percent));
                     
-                    elements.metricWords.textContent = `${processedWordsOverall.toLocaleString()} / ${totalWordsOverall.toLocaleString()}`;
-                    elements.metricSpeed.textContent = `${speed} ${window.t('metric_speed_val')}`;
-                    elements.metricEta.textContent = `${Math.floor(etaSec / 60)}m ${etaSec % 60}s`;
+                    elements.metricWords.textContent = `${processedWordsOverall.toLocaleString('fr-FR')} / ${totalWordsOverall.toLocaleString('fr-FR')}`;
+                    elements.metricSpeed.textContent = `${speed.toLocaleString('fr-FR')} ${window.t('metric_speed_val')}`;
+                    
+                    let etaText = '';
+                    if (etaSec >= 3600) {
+                        const hours = Math.floor(etaSec / 3600);
+                        const mins = Math.floor((etaSec % 3600) / 60);
+                        const secs = etaSec % 60;
+                        etaText = `${hours}h ${mins}m ${secs}s`;
+                    } else {
+                        etaText = `${Math.floor(etaSec / 60)}m ${etaSec % 60}s`;
+                    }
+                    elements.metricEta.textContent = etaText;
 
                     // Maj UI Chapitre terminé
                     if (row) row.style.border = '2px solid var(--accent-mint)';
@@ -639,7 +833,9 @@
                     const badge = document.getElementById(`chapter-badge-${i}`);
                     if (badge) badge.style.backgroundColor = 'var(--accent-mint)';
                     
-                    log(window.t('msg_chap_done', { i: i + 1, total: totalChapters, words: chapWords.toLocaleString(), fallback: `✅ Chapitre ${i + 1}/${totalChapters} converti (${chapWords.toLocaleString()} mots)` }), 'success');
+                    bindPlayButton(i, audioBlob);
+                    
+                    log(window.t('msg_chap_done', { i: i + 1, total: totalChapters, words: chapWords.toLocaleString('fr-FR'), fallback: `✅ Chapitre ${i + 1}/${totalChapters} converti (${chapWords.toLocaleString('fr-FR')} mots)` }), 'success');
 
                 } catch (err) {
                     log(window.t('msg_chap_err', { i: i + 1, err: err.message }), 'error');
@@ -683,6 +879,7 @@
     });
 
     async function generateZipArchive() {
+        await FileParser.loadLibrary('jszip');
         const zip = new JSZip();
         const folder = zip.folder(elements.metaTitle.value || "Audiobook");
         generatedAudioFiles.forEach(item => {
@@ -714,7 +911,7 @@
                 
                 let useServerMerge = false;
                 try {
-                    const res = await fetch('http://localhost:8000/api/ping', { method: 'GET' }).catch(() => null);
+                    const res = await fetch(`${LOCAL_API}/api/ping`, { method: 'GET' }).catch(() => null);
                     if (res && res.ok) useServerMerge = true;
                 } catch(e) {}
 
@@ -725,6 +922,16 @@
                     const formData = new FormData();
                     formData.append('title', title);
                     formData.append('author', author);
+                    const codecVal = document.querySelector('input[name="m4bMergeCodec"]:checked')?.value || 'aac';
+                    formData.append('codec', codecVal);
+                    
+                    log("🎁 Envoi des chapitres au serveur pour fusion M4B (FFmpeg)...", 'info');
+                    if (codecVal === 'aac') {
+                        log("⚙️ Encodage parallèle en AAC activé. Le serveur convertit vos chapitres à toute vitesse...", 'info');
+                    } else {
+                        log("⚡ Copie ultra-rapide sans ré-encodage activée...", 'info');
+                    }
+                    
                     if (currentBookData.coverUrl) {
                         const coverResp = await fetch(currentBookData.coverUrl);
                         const coverBlob = await coverResp.blob();
@@ -735,13 +942,17 @@
                         formData.append('chapter_titles', item.title || `Chapitre ${i+1}`);
                     });
 
-                    const mergeRes = await fetch('http://localhost:8000/api/merge_m4b', {
+                    const mergeRes = await fetch(`${LOCAL_API}/api/merge_m4b`, {
                         method: 'POST',
                         body: formData
                     });
-                    if (!mergeRes.ok) throw new Error("Erreur du serveur lors de la fusion M4B");
+                    if (!mergeRes.ok) {
+                        log("❌ Erreur de fusion M4B sur le serveur.", 'error');
+                        throw new Error("Erreur du serveur lors de la fusion M4B");
+                    }
                     const m4bBlob = await mergeRes.blob();
                     downloadUrl = URL.createObjectURL(m4bBlob);
+                    log("✅ Livre M4B généré avec succès ! Le téléchargement démarre.", 'success');
                 } else {
                     // Fallback Web : Tag ID3 Global + Raw MP3s
                     let globalId3Buffer = new ArrayBuffer(0);
@@ -831,4 +1042,427 @@
         a.click();
         document.body.removeChild(a);
     });
+
+    // Cropper Logic
+    let cropperInstance = null;
+    const cropperModal = document.getElementById('cropperModal');
+    const cropperImage = document.getElementById('cropperImage');
+    const btnCancelCrop = document.getElementById('btnCancelCrop');
+    const btnApplyCrop = document.getElementById('btnApplyCrop');
+
+    if (elements.btnCropCover && typeof Cropper !== 'undefined') {
+        elements.btnCropCover.addEventListener('click', () => {
+            if (!currentBookData || !currentBookData.coverUrl) return;
+            cropperImage.src = currentBookData.coverUrl;
+            cropperModal.classList.remove('hidden');
+            
+            if (cropperInstance) cropperInstance.destroy();
+            cropperInstance = new Cropper(cropperImage, {
+                aspectRatio: 1,
+                viewMode: 1,
+                autoCropArea: 1,
+                background: false
+            });
+        });
+    }
+    if (elements.coverPreview) {
+        elements.coverPreview.addEventListener('error', () => {
+            elements.coverPreview.classList.add('hidden');
+            elements.coverPlaceholderIcon.classList.remove('hidden');
+            if (elements.btnCropCover) elements.btnCropCover.classList.add('hidden');
+        });
+    }
+
+    if (btnCancelCrop) {
+        btnCancelCrop.addEventListener('click', () => {
+            cropperModal.classList.add('hidden');
+            if (cropperInstance) {
+                cropperInstance.destroy();
+                cropperInstance = null;
+            }
+        });
+    }
+
+    if (btnApplyCrop) {
+        btnApplyCrop.addEventListener('click', () => {
+            if (!cropperInstance) return;
+            const canvas = cropperInstance.getCroppedCanvas({
+                width: 800,
+                height: 800
+            });
+            const newCoverUrl = canvas.toDataURL('image/jpeg', 0.9);
+            currentBookData.coverUrl = newCoverUrl;
+            elements.coverPreview.src = newCoverUrl;
+            document.getElementById('coverContainer').style.height = '140px';
+            
+            cropperModal.classList.add('hidden');
+            cropperInstance.destroy();
+            cropperInstance = null;
+        });
+    }
+
+    function bindPlayButton(idx, blob) {
+        const playBtn = document.getElementById(`chapter-play-${idx}`);
+        if (!playBtn) return;
+        
+        playBtn.style.display = 'inline-flex';
+        playBtn.onclick = () => {
+            const timeSpan = document.getElementById(`chapter-play-time-${idx}`);
+            const playIcon = document.getElementById(`chapter-play-icon-${idx}`);
+            const formatTime = (secs) => {
+                if (isNaN(secs) || secs === Infinity) return '00:00';
+                const mins = Math.floor(secs / 60);
+                const s = Math.floor(secs % 60);
+                return `${mins.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+            };
+            
+            if (window.currentPlayingAudio) {
+                window.currentPlayingAudio.pause();
+                if (window.currentPlayingAudioBtn) {
+                    const prevIdx = window.currentPlayingIndex;
+                    const prevIcon = document.getElementById(`chapter-play-icon-${prevIdx}`);
+                    const prevTime = document.getElementById(`chapter-play-time-${prevIdx}`);
+                    if (prevIcon) prevIcon.innerHTML = '<i class="fa-solid fa-circle-play fa-xl" style="color:var(--accent-mint)"></i>';
+                    if (prevTime) {
+                        prevTime.style.display = 'none';
+                        prevTime.textContent = '';
+                    }
+                }
+                if (window.currentPlayingIndex === idx) {
+                    window.currentPlayingAudio = null;
+                    window.currentPlayingIndex = null;
+                    return;
+                }
+            }
+            const url = URL.createObjectURL(blob);
+            const audio = new Audio(url);
+            audio.play();
+            window.currentPlayingAudio = audio;
+            window.currentPlayingIndex = idx;
+            window.currentPlayingAudioBtn = playBtn;
+            
+            if (playIcon) playIcon.innerHTML = '<i class="fa-solid fa-circle-pause fa-xl" style="color:var(--accent-mint)"></i>';
+            if (timeSpan) {
+                timeSpan.style.display = 'inline';
+                timeSpan.textContent = '00:00 / --:--';
+            }
+            
+            audio.ontimeupdate = () => {
+                if (timeSpan) {
+                    timeSpan.textContent = `${formatTime(audio.currentTime)} / ${formatTime(audio.duration)}`;
+                }
+            };
+            audio.onloadedmetadata = () => {
+                if (timeSpan) {
+                    timeSpan.textContent = `${formatTime(audio.currentTime)} / ${formatTime(audio.duration)}`;
+                }
+            };
+            audio.onended = () => {
+                if (playIcon) playIcon.innerHTML = '<i class="fa-solid fa-circle-play fa-xl" style="color:var(--accent-mint)"></i>';
+                if (timeSpan) {
+                    timeSpan.style.display = 'none';
+                    timeSpan.textContent = '';
+                }
+                window.currentPlayingAudio = null;
+                window.currentPlayingIndex = null;
+            };
+        };
+    }
+
+    async function saveProjectToServer() {
+        if (!currentBookData || !currentProjectId || isGitHubPages) return;
+        
+        let coverBase64 = "";
+        if (elements.coverPreview && !elements.coverPreview.classList.contains('hidden')) {
+            coverBase64 = elements.coverPreview.src;
+        }
+        
+        const projectData = {
+            id: currentProjectId,
+            title: elements.metaTitle.value || currentBookData.title || "Livre sans titre",
+            author: elements.metaAuthor.value || currentBookData.author || "Auteur inconnu",
+            cover: coverBase64.startsWith("data:") ? coverBase64 : "",
+            settings: {
+                voice: elements.selectVoice.value,
+                rate: parseInt(elements.rangeRate.value),
+                pitch: parseInt(elements.rangePitch.value),
+                threads: parseInt(elements.selectThreads?.value || '10', 10),
+                transition: elements.selectTransition.value
+            },
+            chapters: currentBookData.chapters.map(ch => ({ title: ch.title, text: ch.text })),
+            generatedChapters: generatedAudioFiles.map(item => item.index)
+        };
+        
+        try {
+            await fetch('/api/projects', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(projectData)
+            });
+        } catch (e) {
+            console.error("Failed to save project on server", e);
+        }
+    }
+
+    async function loadProjectsList() {
+        if (isGitHubPages) return;
+        try {
+            const res = await fetch('/api/projects');
+            const projects = await res.json();
+            
+            elements.historyListContainer.innerHTML = '';
+            if (projects.length === 0) {
+                elements.historyListContainer.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 2rem;" data-i18n="history_empty">${window.t('history_empty')}</div>`;
+                return;
+            }
+            
+            projects.forEach(p => {
+                const row = document.createElement('div');
+                row.className = 'chapter-row';
+                row.style.display = 'flex';
+                row.style.alignItems = 'center';
+                row.style.justifyContent = 'space-between';
+                row.style.gap = '1rem';
+                row.style.padding = '0.8rem';
+                
+                const hasCover = typeof p.cover === "string" && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(p.cover);
+                const coverImg = hasCover ? `<img src="${escapeHtml(p.cover)}" alt="" style="width: 50px; height: 75px; object-fit: cover; border: 2px solid var(--border-black); border-radius: 4px;" />` : `<div style="width: 50px; height: 75px; background: var(--bg-card); border: 2px solid var(--border-black); border-radius: 4px; display: flex; align-items: center; justify-content: center;"><i class="fa-solid fa-book fa-lg" style="color: var(--text-muted);"></i></div>`;
+                
+                const pct = p.totalChapters > 0 ? Math.round((p.generatedChapters.length / p.totalChapters) * 100) : 0;
+                
+                row.innerHTML = `
+                    <div style="display: flex; align-items: center; gap: 1rem; flex: 1; min-width: 0;">
+                        ${coverImg}
+                        <div style="min-width: 0;">
+                            <strong style="display: block; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${escapeHtml(p.title)}</strong>
+                            <span style="display: block; font-size: 0.8rem; color: var(--text-muted); text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${escapeHtml(p.author)}</span>
+                            <span style="font-size: 0.75rem; font-weight: bold; color: var(--accent-purple); display: block; margin-top: 4px;">
+                                ${window.t('progress_label')} : ${p.generatedChapters.length}/${p.totalChapters} (${pct}%)
+                            </span>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="pill-btn green btn-load-proj" data-id="${escapeHtml(p.id)}" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;">
+                            <i class="fa-solid fa-folder-open"></i> ${window.t('history_load')}
+                        </button>
+                        <button class="pill-btn red btn-delete-proj" data-id="${escapeHtml(p.id)}" style="padding: 0.4rem 0.6rem; font-size: 0.8rem;">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </div>
+                `;
+                elements.historyListContainer.appendChild(row);
+            });
+            
+            // Add click listeners
+            elements.historyListContainer.querySelectorAll('.btn-load-proj').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const id = btn.getAttribute('data-id');
+                    await loadProject(id);
+                });
+            });
+            
+            elements.historyListContainer.querySelectorAll('.btn-delete-proj').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const id = btn.getAttribute('data-id');
+                    if (confirm(window.t('history_delete_confirm'))) {
+                        await deleteProject(id);
+                        await loadProjectsList();
+                    }
+                });
+            });
+            
+        } catch (e) {
+            console.error("Failed to load projects list", e);
+        }
+    }
+
+    async function deleteProject(id) {
+        try {
+            await fetch(`/api/projects/${id}`, { method: 'DELETE' });
+        } catch (e) {
+            console.error("Failed to delete project", e);
+        }
+    }
+
+    async function loadProject(id) {
+        try {
+            const res = await fetch(`/api/projects/${id}`);
+            if (!res.ok) throw new Error("Failed to fetch project");
+            const data = await res.json();
+            
+            currentProjectId = data.id;
+            currentBookData = {
+                title: data.title,
+                author: data.author,
+                chapters: data.chapters,
+                coverUrl: data.cover || null
+            };
+            
+            // Restore settings
+            if (data.settings) {
+                elements.selectVoice.value = data.settings.voice || "";
+                elements.rangeRate.value = data.settings.rate || 0;
+                elements.valRate.textContent = `${data.settings.rate >= 0 ? '+' : ''}${data.settings.rate}%`;
+                elements.rangePitch.value = data.settings.pitch || 0;
+                elements.valPitch.textContent = `${data.settings.pitch >= 0 ? '+' : ''}${data.settings.pitch}Hz`;
+                if (elements.selectThreads) { elements.selectThreads.value = String(data.settings.threads || 10); if (!elements.selectThreads.value) elements.selectThreads.value = '10'; }
+                elements.selectTransition.value = normalizeChime(data.settings.transition || "chime3");
+                
+                const matchedLang = data.settings.voice.startsWith("kokoro_") ? "fr" : (data.settings.voice.startsWith("piper_") ? "fr" : data.settings.voice.split('-').slice(0, 2).join('-'));
+                elements.selectLanguage.value = matchedLang.split('-')[0];
+                elements.selectLanguage.dispatchEvent(new Event('change'));
+                elements.selectVoice.value = data.settings.voice;
+            }
+            
+            // Populate meta details card
+            elements.metaTitle.value = currentBookData.title;
+            elements.metaAuthor.value = currentBookData.author;
+            
+            const totalWords = currentBookData.chapters.reduce((sum, ch) => sum + ch.text.split(/\s+/).length, 0);
+            elements.statChapters.textContent = currentBookData.chapters.length;
+            elements.statWords.textContent = totalWords.toLocaleString('fr-FR');
+            const totalMinutes = Math.round(totalWords / 150);
+            const minLabel = window.t('stat_time_min') || "min";
+            elements.statEstTime.textContent = totalMinutes > 60 ? `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60} ${minLabel}` : `${totalMinutes} ${minLabel}`;
+            
+            if (currentBookData.coverUrl) {
+                elements.coverPreview.src = currentBookData.coverUrl;
+                elements.coverPreview.classList.remove('hidden');
+                elements.coverPlaceholderIcon.classList.add('hidden');
+                if (elements.btnCropCover) elements.btnCropCover.classList.remove('hidden');
+            } else {
+                elements.coverPreview.classList.add('hidden');
+                elements.coverPlaceholderIcon.classList.remove('hidden');
+                if (elements.btnCropCover) elements.btnCropCover.classList.add('hidden');
+            }
+            
+            // Build chapters list UI and restore completed chapters
+            elements.chaptersList.innerHTML = '';
+            generatedAudioFiles = [];
+            
+            const generatedSet = new Set(data.generatedChapters || []);
+            
+            currentBookData.chapters.forEach((ch, idx) => {
+                const item = document.createElement('div');
+                item.className = 'chapter-row';
+                item.id = `chapter-row-${idx}`;
+                const wordCount = ch.text.split(/\s+/).length;
+                const isGenerated = generatedSet.has(idx);
+                
+                item.innerHTML = `
+                    <span><strong>${idx + 1}.</strong> ${escapeHtml(ch.title)}</span>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <span id="chapter-play-${idx}" style="${isGenerated ? 'display:inline-flex;' : 'display:none;'} align-items:center; gap:6px; cursor:pointer;" title="${window.t('play_chapter_title')}">
+                            <span id="chapter-play-icon-${idx}"><i class="fa-solid fa-circle-play fa-xl" style="color:var(--accent-mint)"></i></span>
+                            <span id="chapter-play-time-${idx}" style="font-size:0.75rem; color:var(--text-muted); font-family:monospace; display:none;"></span>
+                        </span>
+                        <span id="chapter-badge-${idx}" class="pill-badge" style="font-size:0.75rem; transition: background-color 0.3s; ${isGenerated ? 'background-color: var(--accent-mint);' : ''}">
+                            <span id="chapter-status-${idx}">
+                                ${isGenerated ? '<i class="fa-solid fa-circle-check" style="color:var(--text-main)"></i>' : '<i class="fa-solid fa-clock" style="color:var(--text-muted)"></i>'}
+                            </span> 
+                            &nbsp;${wordCount.toLocaleString('fr-FR')} ${window.t('stat_words')}
+                        </span>
+                    </div>
+                `;
+                elements.chaptersList.appendChild(item);
+                
+                if (isGenerated) {
+                    // Fetch completed chapter blob in background
+                    (async () => {
+                        try {
+                            const filename = `chap_${idx}.mp3`;
+                            const payload = {
+                                text: ch.text,
+                                voice: elements.selectVoice.value,
+                                rate: parseInt(elements.rangeRate.value),
+                                pitch: parseInt(elements.rangePitch.value)
+                            };
+                            const response = await fetch('/api/tts', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(payload)
+                            });
+                            if (response.ok) {
+                                const audioBlob = await response.blob();
+                                generatedAudioFiles.push({
+                                    filename: filename,
+                                    title: ch.title,
+                                    blob: audioBlob,
+                                    rawBlob: audioBlob,
+                                    index: idx
+                                });
+                                bindPlayButton(idx, audioBlob);
+                            }
+                        } catch (err) {
+                            console.error(`Failed to pre-fetch chapter ${idx} audio:`, err);
+                        }
+                    })();
+                }
+            });
+            
+            // Switch views
+            elements.dropzoneCard.classList.add('hidden');
+            elements.bookDetailsCard.classList.remove('hidden');
+            elements.historyModalOverlay.classList.add('hidden');
+            
+        } catch (e) {
+            console.error("Failed to load project", e);
+            alert("Erreur lors du chargement du projet.");
+        }
+    }
+
+    if (elements.btnHistory) {
+        elements.btnHistory.addEventListener('click', () => {
+            elements.historyModalOverlay.classList.remove('hidden');
+            loadProjectsList();
+        });
+    }
+    
+    if (elements.btnCloseHistoryModal) {
+        elements.btnCloseHistoryModal.addEventListener('click', () => {
+            elements.historyModalOverlay.classList.add('hidden');
+        });
+    }
+    
+    if (elements.historyModalOverlay) {
+        elements.historyModalOverlay.addEventListener('click', (e) => {
+            if (e.target === elements.historyModalOverlay) {
+                elements.historyModalOverlay.classList.add('hidden');
+            }
+        });
+    }
+
+    if (elements.btnToggleAdvanced) {
+        elements.btnToggleAdvanced.addEventListener('click', () => {
+            if (!elements.advancedSettingsBlock) return;
+            const isHidden = elements.advancedSettingsBlock.classList.contains('hidden');
+            if (isHidden) {
+                elements.advancedSettingsBlock.classList.remove('hidden');
+                if (elements.lblToggleAdvanced) {
+                    elements.lblToggleAdvanced.setAttribute('data-i18n', 'adv_settings_hide');
+                    elements.lblToggleAdvanced.textContent = window.t('adv_settings_hide');
+                }
+            } else {
+                elements.advancedSettingsBlock.classList.add('hidden');
+                if (elements.lblToggleAdvanced) {
+                    elements.lblToggleAdvanced.setAttribute('data-i18n', 'adv_settings_show');
+                    elements.lblToggleAdvanced.textContent = window.t('adv_settings_show');
+                }
+            }
+        });
+    }
+
+    // Also auto-expand advanced settings when a project is loaded from history
+    const originalLoadProject = loadProject;
+    loadProject = async function(id) {
+        await originalLoadProject(id);
+        if (elements.advancedSettingsBlock && elements.advancedSettingsBlock.classList.contains('hidden')) {
+            elements.advancedSettingsBlock.classList.remove('hidden');
+            if (elements.lblToggleAdvanced) {
+                elements.lblToggleAdvanced.setAttribute('data-i18n', 'adv_settings_hide');
+                elements.lblToggleAdvanced.textContent = window.t('adv_settings_hide');
+            }
+        }
+    };
+
 });

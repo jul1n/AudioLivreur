@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Studio Synthèse Vocale 100% Web Speech API (Voix Système du navigateur)
  * Version Démonstration Web pour GitHub Pages
  */
