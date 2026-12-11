@@ -8,7 +8,7 @@ block_cipher = None
 # Collect dependencies
 datas = []
 binaries = []
-hiddenimports = ['customtkinter', 'tkinterdnd2', 'PIL', 'edge_tts', 'ebooklib', 'bs4', 'deep_translator', 'mobi', 'fitz', 'docx', 'pypdf']
+hiddenimports = ['customtkinter', 'tkinterdnd2', 'PIL', 'edge_tts', 'ebooklib', 'bs4', 'deep_translator', 'mobi', 'fitz', 'docx']
 excludes = [
     'matplotlib', 'numpy', 'pandas', 'scipy', 'IPython', 'notebook', 
     'pygments', 'test', 'unittest', 'pydoc', 'tkinter.test', 

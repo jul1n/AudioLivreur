@@ -58,7 +58,6 @@ def get_default_ffmpeg_path():
     # Try common Windows locations
     if os.name == 'nt':
         common_paths = [
-            r"C:\Users\Julien\Downloads\ffmpeg-8.0.1-full_build\ffmpeg-8.0.1-full_build\bin\ffmpeg.exe",
             r"C:\ffmpeg\bin\ffmpeg.exe",
             r"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
             Path.home() / "Downloads" / "ffmpeg" / "bin" / "ffmpeg.exe",
