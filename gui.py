@@ -24,12 +24,8 @@ from pathlib import Path
 if getattr(sys, 'frozen', False):
     # Running as compiled executable
     SCRIPT_DIR = Path(sys._MEIPASS)
-    # Detect version by file size (> 100MB is Full, else Light)
-    try:
-        exe_size = os.path.getsize(sys.executable)
-        IS_FULL_VERSION = exe_size > 100 * 1024 * 1024 # 100 MB threshold
-    except:
-        IS_FULL_VERSION = (SCRIPT_DIR / "ffmpeg.exe").exists()
+    # Full = FFmpeg embarqué (la taille du fichier ne suffit plus : FFmpeg minimal ≈ 5 Mo)
+    IS_FULL_VERSION = (SCRIPT_DIR / "bin" / "ffmpeg.exe").exists() or (SCRIPT_DIR / "ffmpeg.exe").exists()
 else:
     # Running as script
     SCRIPT_DIR = Path(__file__).parent
@@ -1331,16 +1327,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.t = LANGUAGES[self.lang]
         
         # Detect Version (Full or Light)
-        if getattr(sys, 'frozen', False):
-            # Running as compiled executable
-            try:
-                exe_size = os.path.getsize(sys.executable)
-                self.is_full = exe_size > 100 * 1024 * 1024 # 100 MB threshold
-            except:
-                self.is_full = (SCRIPT_DIR / "ffmpeg.exe").exists()
-        else:
-            # Running as script
-            self.is_full = (SCRIPT_DIR / "bin" / "ffmpeg.exe").exists()
+        self.is_full = IS_FULL_VERSION
             
         self.version_type = " (Full)" if self.is_full else " (Light)"
         self.full_version = f"v0.8.5{self.version_type}"
