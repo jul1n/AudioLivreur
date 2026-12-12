@@ -52,7 +52,7 @@ exe = EXE(
     a.zipfiles,
     a.datas,
     [],
-    name='AudioLivreur-v0.8.5-Full',
+    name='AudioLivreur-v0.8.7-Full',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

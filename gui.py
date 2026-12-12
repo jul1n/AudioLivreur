@@ -1330,7 +1330,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
         self.is_full = IS_FULL_VERSION
             
         self.version_type = " (Full)" if self.is_full else " (Light)"
-        self.full_version = f"v0.8.5{self.version_type}"
+        self.full_version = f"v0.8.7{self.version_type}"
         
         self.title(f"AudioLivreur {self.full_version}")
         self.geometry("800x850") 
@@ -1689,7 +1689,7 @@ class App(ctk.CTk, TkinterDnD.DnDWrapper):
 
 # Setup logging
 def setup_logging():
-    log_file = "AudioLivreur-v0.8.5-Full.log"
+    log_file = "AudioLivreur-v0.8.7-Full.log"
     logging.basicConfig(
         level=logging.DEBUG,
         format="%(asctime)s [%(levelname)s] %(message)s",

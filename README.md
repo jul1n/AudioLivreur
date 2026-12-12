@@ -80,7 +80,14 @@ Vous pouvez désormais modifier le texte extrait ou créer vos propres chapitres
 
 ## 📝 Notes de Version
 
-### v0.8.0 (Actuel)
+### v0.8.7 (Actuel)
+**Téléchargement 5 fois plus léger :**
+- 📦 **Version Full : 222 → 45 Mo**. FFmpeg réduit à l'audio (≈ 5 Mo au lieu d'≈ 90 Mo) ; ffprobe n'est plus livré.
+- 📄 La couverture tirée de la première page des PDF est conservée (PyMuPDF 1.x, sans les modèles de mise en page de la 2.x).
+- 🍎 La version Mac se compile de nouveau.
+- 🐞 Le titre de la fenêtre indique bien « (Full) » pour la version Full.
+
+### v0.8.0
 **Optimisations & Contrôle Total :**
 - ⚡ **Optimisation PDF** : Extraction et découpage 20x plus rapides sur les gros documents.
 - ✍️ **Mode Édition** : Nouveau bouton **📝 Éditer** pour modifier le texte extrait ou créer ses propres chapitres manuellement via `chapters.json`.
