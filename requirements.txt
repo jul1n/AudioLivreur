@@ -8,4 +8,5 @@ pillow>=10.0.0,<11.0.0
 python-docx>=1.1.0,<2.0.0
 mobi>=0.3.0,<1.0.0
 deep-translator>=1.11.4
-pymupdf>=1.23.0
+# < 2.0 : la 2.x embarque ~30 Mo de modèles ONNX (mise en page) inutiles ici
+pymupdf>=1.24.0,<2.0

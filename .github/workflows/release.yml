@@ -4,20 +4,103 @@ on:
   push:
     tags:
       - 'v*'
+  # Compilation d'essai (sans publication) pour chaque PR vers l'app de bureau
+  pull_request:
+    branches:
+      - desktop-version
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+env:
+  FFMPEG_VERSION: n7.1.1
+
 jobs:
+  # FFmpeg réduit à ce dont l'app a besoin : lire des MP3, assembler en M4B (AAC)
+  # ou en MP3 (LAME), chapitres, couverture JPEG/PNG/WebP/BMP/GIF.
+  # Environ 5 à 10 Mo au lieu d'environ 90 Mo pour une version complète.
+  ffmpeg-minimal:
+    name: FFmpeg minimal (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ffmpeg-minimal
+          key: ffmpeg-minimal-${{ env.FFMPEG_VERSION }}-${{ hashFiles('.github/workflows/release.yml') }}
+
+      - name: Set up MSYS2
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            make git nasm diffutils
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-lame
+            mingw-w64-x86_64-mpg123
+            mingw-w64-x86_64-zlib
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git clone -q --depth 1 --branch "$FFMPEG_VERSION" https://github.com/FFmpeg/FFmpeg.git ffsrc
+          cd ffsrc
+          ./configure \
+            --arch=x86_64 --target-os=mingw32 \
+            --pkg-config-flags=--static --extra-ldflags=-static \
+            --extra-libs="-lmpg123 -lshlwapi" \
+            --disable-everything --disable-autodetect \
+            --disable-doc --disable-debug --disable-network \
+            --disable-ffplay --disable-ffprobe --disable-avdevice \
+            --enable-zlib --enable-libmp3lame \
+            --enable-protocol=file,pipe \
+            --enable-demuxer=concat,ffmetadata,mp3,aac,mov,wav,image2,image_jpeg_pipe,image_png_pipe,image_webp_pipe,image_bmp_pipe,gif \
+            --enable-decoder=mp3,mp3float,aac,pcm_s16le,mjpeg,png,webp,vp8,bmp,gif \
+            --enable-parser=mpegaudio,aac,mjpeg,png,webp,gif,bmp \
+            --enable-encoder=aac,libmp3lame,mjpeg \
+            --enable-muxer=ipod,mp4,mov,mp3 \
+            --enable-filter=aresample,aformat,anull,null,scale,format \
+            --enable-bsf=aac_adtstoasc \
+            || { tail -40 ffbuild/config.log; exit 1; }
+          make -j"$(nproc)" ffmpeg.exe
+          strip ffmpeg.exe
+          mkdir -p ../ffmpeg-minimal
+          cp ffmpeg.exe ../ffmpeg-minimal/
+
+      - name: Check
+        run: |
+          cd ffmpeg-minimal
+          ls -l ffmpeg.exe
+          # Aucune DLL hors Windows : l'exécutable doit être autonome
+          if ldd ffmpeg.exe | grep -vi "/c/windows/" | grep -q "=>"; then ldd ffmpeg.exe; exit 1; fi
+          ./ffmpeg.exe -hide_banner -version | head -1
+          ./ffmpeg.exe -hide_banner -encoders | grep -E "aac|mp3lame|mjpeg"
+        shell: bash
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-minimal
+          path: ffmpeg-minimal/ffmpeg.exe
+
   build:
     name: Build for ${{ matrix.os }}
+    needs: ffmpeg-minimal
     runs-on: ${{ matrix.os }}
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-13]
+        os: [windows-latest, macos-15-intel]
 
     steps:
       - name: Checkout code
@@ -35,27 +118,16 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller
 
-      - name: Install FFmpeg
-        uses: FedericoCarboni/setup-ffmpeg@v3
-
-      - name: Debug - Env Info
-        run: |
-          python --version
-          which ffmpeg
-          ffmpeg -version
-          ls -R assets/
-        shell: bash
-
       - name: Prepare Binaries (Windows)
         if: matrix.os == 'windows-latest'
-        run: |
-          if (Test-Path bin) { Remove-Item -Recurse -Force bin }
-          New-Item -ItemType Directory -Force -Path bin
-          $ffmpegPath = (Get-Command ffmpeg).Source
-          Write-Host "Found FFmpeg at: $ffmpegPath"
-          Copy-Item $ffmpegPath bin\ffmpeg.exe
-          # ffprobe n'est plus livré : la durée des pistes est lue avec ffmpeg seul (≈ moitié de la version Full)
-          Get-ChildItem bin\
+        uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-minimal
+          path: bin
+
+      - name: List Binaries (Windows)
+        if: matrix.os == 'windows-latest'
+        run: Get-ChildItem bin\
         shell: pwsh
 
       - name: Build Windows (Full & Light)
@@ -65,6 +137,7 @@ jobs:
           python -m PyInstaller --clean --noconfirm build_light.spec
           Write-Host "Starting Build Full..."
           python -m PyInstaller --clean --noconfirm build_full.spec
+          Get-ChildItem dist\*.exe | ForEach-Object { "{0} : {1:N1} Mo" -f $_.Name, ($_.Length / 1MB) }
         shell: pwsh
 
       - name: Build macOS (Light)
@@ -73,9 +146,22 @@ jobs:
           python -m PyInstaller --clean --noconfirm build_light.spec
           cd dist
           zip -r AudioLivreur_mac.zip AudioLivreur.app
+          ls -lh AudioLivreur_mac.zip
         shell: bash
 
+      # Hors tag : exécutables gardés 7 jours comme artefacts, sans release
+      - name: Upload build (test)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          retention-days: 7
+          path: |
+            dist/*.exe
+            dist/*.zip
+
       - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           fail_on_unmatched_files: false
