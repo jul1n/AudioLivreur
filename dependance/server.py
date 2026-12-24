@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from config import BASE_DIR, CACHE_DIR, PROJECTS_DIR, is_safe_name
 
-APP_VERSION = "0.9.0"
+APP_VERSION = "0.10.0"
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("AUDIOLIVREUR_PORT", "8000"))
 
@@ -488,16 +488,25 @@ async def merge_m4b(
                    "Erreur lors de la pré-fusion par FFmpeg.")
 
         output_m4b = os.path.join(temp_dir, "output.m4b")
-        cmd = ["ffmpeg", "-y", "-i", joined, "-i", metadata_path]
-        if cover_path:
-            cmd += ["-i", cover_path]
-        cmd += ["-map_metadata", "1"]
-        if cover_path:
-            cmd += ["-map", "0:a", "-map", "2:v", "-c:v", "mjpeg", "-disposition:v", "attached_pic"]
-        else:
-            cmd += ["-map", "0:a"]
-        cmd += ["-map_chapters", "1", "-c:a", "copy", "-f", "mp4", output_m4b]
-        run_ffmpeg(cmd, "Erreur lors de la fusion finale M4B.")
+
+        def final_command(with_cover):
+            cmd = ["ffmpeg", "-y", "-i", joined, "-i", metadata_path]
+            if with_cover:
+                cmd += ["-i", cover_path]
+            cmd += ["-map_metadata", "1", "-map", "0:a"]
+            if with_cover:
+                cmd += ["-map", "2:v", "-c:v", "mjpeg", "-disposition:v", "attached_pic"]
+            return cmd + ["-map_chapters", "1", "-c:a", "copy", "-f", "mp4", output_m4b]
+
+        message = "Erreur lors de la fusion finale M4B."
+        try:
+            run_ffmpeg(final_command(bool(cover_path)), message)
+        except HTTPException:
+            if not cover_path:
+                raise
+            # Une pochette illisible ne doit pas faire perdre le livre : on recommence sans elle
+            log.warning("Pochette illisible : le livre M4B est assemblé sans elle.")
+            run_ffmpeg(final_command(False), message)
 
         with open(output_m4b, "rb") as f:
             m4b_data = f.read()
