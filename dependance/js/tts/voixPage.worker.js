@@ -55,9 +55,13 @@ async function obtenirModele({ url, sha256, octets }, avancement) {
 async function charger(modele, avancement) {
     if (voix && voix.id === modele.id) return;
     const [wasm, config, tampon, espeak] = await Promise.all([
-        fetch(WASM_GZ).then(r => {
+        fetch(WASM_GZ).then(async r => {
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
-            return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+            // Un hébergeur peut livrer le fichier déjà décompressé : on regarde ses premiers octets
+            const octets = await r.arrayBuffer();
+            const [x, y] = new Uint8Array(octets, 0, 2);
+            if (x !== 0x1f || y !== 0x8b) return octets;
+            return new Response(new Blob([octets]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
         }),
         fetch(modele.config).then(r => {
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
