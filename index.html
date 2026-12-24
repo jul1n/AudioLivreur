@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' http://localhost:8000 http://127.0.0.1:8000 https://cdnjs.cloudflare.com data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
-    <title>audiolivreur.ai (v0.9.0) — Convertisseur Livre Audio Gratuit (EPUB, PDF en MP3 & M4B)</title>
-    <meta name="description" content="Convertissez vos livres EPUB, PDF, DOCX et TXT en livres audio MP3 & M4B de haute qualité avec les voix neuronales Microsoft. 100% Gratuit, Privé et dans votre navigateur.">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' http://localhost:8000 http://127.0.0.1:8000 https://huggingface.co https://*.hf.co data: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <title>audiolivreur.ai (v0.10.0) — Écouter un EPUB, un PDF ou un DOCX et en faire un livre audio</title>
+    <meta name="description" content="Faites lire à voix haute vos livres EPUB, PDF, DOCX et TXT dans le navigateur, ou créez un livre audio MP3 en français sans envoyer votre livre. Gratuit. Plus de voix et le format M4B avec la version pour ordinateur.">
     <meta name="keywords" content="livre audio, audiobook, convertisseur epub en mp3, pdf en mp3, synthése vocale, edge tts, text to speech, m4b generator, julien">
     <meta name="author" content="Julien">
 
@@ -16,14 +16,14 @@
     <!-- Open Graph / Facebook / WhatsApp -->
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://jul1n.github.io/AudioLivreur/">
-    <meta property="og:title" content="audiolivreur.ai — Convertissez vos livres en audiobooks 100% gratuit">
-    <meta property="og:description" content="Transformez n'importe quel livre numérique (EPUB, PDF, DOCX) en écoute immersive MP3. 100% local, aucune inscription requise.">
+    <meta property="og:title" content="audiolivreur.ai — Vos livres à écouter, gratuitement">
+    <meta property="og:description" content="Lecture à voix haute de vos EPUB, PDF et DOCX dans le navigateur, et livres audio MP3 en français. Sans inscription.">
     <meta property="og:image" content="https://jul1n.github.io/AudioLivreur/assets/app_icon.png">
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="audiolivreur.ai — Studio de Synthèse Vocale d'Audiobooks">
-    <meta name="twitter:description" content="Créez vos livres audio instantanément dans votre navigateur avec les voix neuronales les plus réalistes.">
+    <meta name="twitter:description" content="Faites lire vos livres à voix haute dans le navigateur, ou créez un livre audio MP3 en français.">
     <meta name="twitter:image" content="https://jul1n.github.io/AudioLivreur/assets/app_icon.png">
     
     <!-- PWA & Favicon Icons -->
@@ -36,7 +36,7 @@
     <!-- Stylesheet Neubrutalist -->
     <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
-    <link rel="stylesheet" href="css/style.css?v=0.9.0">
+    <link rel="stylesheet" href="css/style.css?v=0.10.0">
 
     <!-- JSZip, pdf.js, mammoth, Cropper, browser-id3-writer et le moteur de voix sont chargés à la demande (voir FileParser.loadLibrary) -->
 
@@ -47,7 +47,7 @@
       "@type": "WebApplication",
       "name": "audiolivreur.ai",
       "url": "https://jul1n.github.io/AudioLivreur/",
-      "description": "Studio de synthèse vocale d'audiobooks 100% client-side permettant de convertir EPUB, PDF et DOCX en fichiers audio MP3 et M4B.",
+      "description": "Lecture à voix haute de livres EPUB, PDF et DOCX dans le navigateur, et création de livres audio MP3 en français.",
       "applicationCategory": "MultimediaApplication",
       "operatingSystem": "All (Web Browser)",
       "author": {
@@ -72,15 +72,16 @@
                 <i class="fa-solid fa-headphones"></i>
             </div>
             <div class="brand-text">
-                <p class="brand-title"><a href="https://github.com/jul1n/CalibAudio" target="_blank" rel="noopener" style="text-decoration:none; color:inherit;">audiolivreur.ai</a></p>
-                <span class="version">V 0.9.0 <span id="engineLabel" style="font-size: 0.75rem; font-weight: normal; color: var(--text-muted); margin-left: 2px;">(moteur local)</span></span>
+                <p class="brand-title"><a href="./" style="text-decoration:none; color:inherit;">audiolivreur.ai</a></p>
+                <span class="version">V 0.10.0 <span id="engineLabel" style="font-size: 0.75rem; font-weight: normal; color: var(--text-muted); margin-left: 2px;">(moteur local)</span></span>
             </div>
         </div>
 
         <div class="nav-actions">
             <!-- Custom Language Selector -->
             <div class="custom-select-wrapper" id="langSelectorWrapper" style="position: relative; width: 160px;">
-                <button type="button" class="custom-select-btn input-neubrutal" id="langSelectorBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="langSelectorDropdown" aria-label="Langue de l'interface" style="width: 100%; font: inherit; color: inherit; text-align: left; padding: 0.3rem 0.5rem; border-radius: 6px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: space-between; background: white;">
+                <button type="button" class="custom-select-btn input-neubrutal" id="langSelectorBtn" aria-haspopup="listbox" aria-expanded="false" aria-controls="langSelectorDropdown" style="width: 100%; font: inherit; color: inherit; text-align: left; padding: 0.3rem 0.5rem; border-radius: 6px; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: space-between; background: white;">
+                    <span class="sr-only">Langue de l'interface : </span>
                     <span id="langSelectorCurrent" style="display: flex; align-items: center; gap: 6px;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAANCAIAAAAmMtkJAAAANElEQVQ4jWNkUAthQAWhHparJhahCT5IzH+/cQeaIBMDceA/NkFiNWMFo5pHNVNNMyM2QQC4tggfXOlT1gAAAABJRU5ErkJggg==" alt="" style="width: 20px; border-radius: 2px;"> Français</span>
                     <i class="fa-solid fa-chevron-down" style="font-size: 0.8rem;" aria-hidden="true"></i>
                 </button>
@@ -118,11 +119,11 @@
         <!-- Web Demo Banner -->
         <div id="demoBanner" style="background:var(--accent-yellow); border:3px solid var(--border-black); box-shadow:4px 4px 0px var(--border-black); padding:1rem 1.5rem; border-radius:12px; margin-bottom:1.5rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap;">
             <div style="flex:1; min-width:280px;">
-                <strong style="font-size:1.05rem; display:block; margin-bottom:0.2rem;" data-i18n="demo_banner_title">🌐 Version Web Allégée • Voix Système</strong>
-                <span style="font-size:0.92rem; font-weight:500;" data-i18n="demo_banner_desc">Vous écoutez actuellement les voix (parfois un peu robotiques 🤖) de votre navigateur. Envie de la magie des voix neuronales Microsoft HD et d'une vitesse turbo (x20) ? Passez du côté obscur (ou juste sur l'App Desktop) !</span>
+                <strong style="font-size:1.05rem; display:block; margin-bottom:0.2rem;" data-i18n="demo_banner_title">🌐 Version web</strong>
+                <span style="font-size:0.92rem; font-weight:500;" data-i18n="demo_banner_desc">Ici, votre appareil lit le livre à voix haute, sans créer de fichier. En français, une voix à télécharger (environ 70 Mo) crée de vrais MP3 dans la page. Pour les autres langues, plus de voix et plus de vitesse, prenez la version pour ordinateur.</span>
             </div>
-            <a href="https://github.com/jul1n/AudioLivreur" target="_blank" class="btn-main" style="background:#000; color:#fff; text-decoration:none; padding:0.6rem 1.2rem; font-size:0.9rem; white-space:nowrap; text-align:center;" data-i18n="demo_banner_btn">
-                🚀 Télécharger l'App
+            <a href="https://github.com/jul1n/AudioLivreur/releases/latest" target="_blank" rel="noopener" class="btn-main" style="background:#000; color:#fff; text-decoration:none; padding:0.6rem 1.2rem; font-size:0.9rem; white-space:nowrap; text-align:center;" data-i18n="demo_banner_btn">
+                💻 Version pour ordinateur
             </a>
         </div>
 
@@ -157,10 +158,11 @@
 
                 <!-- Voice Dropdown -->
                 <div class="form-group">
-                    <label for="selectVoice" data-i18n="voice_local_label">🎤 Voix Système Locales</label>
-                    <select id="selectVoice" class="input-neubrutal">
+                    <label for="selectVoice" data-i18n="voice_local_label">🎤 Voix</label>
+                    <select id="selectVoice" class="input-neubrutal" aria-describedby="voiceNotice">
                         <!-- Rempli dynamiquement avec les voix locales -->
                     </select>
+                    <p id="voiceNotice" class="voice-notice" aria-live="polite"></p>
                 </div>
 
                 <!-- Test Voice Button -->
@@ -182,16 +184,16 @@
                     <hr style="border:none; border-top:2px solid var(--border-black); margin:0.5rem 0 1rem 0;">
 
                     <!-- Format Toggle MP3 vs M4B Redesign Sleek -->
-                    <div class="form-group">
+                    <div class="form-group" id="formatBox">
                         <label data-i18n="format_label">Format de Sortie</label>
                         <div class="toggle-switch-group">
-                            <button class="toggle-btn" id="toggleMp3" title="Rapide & Léger">
+                            <button class="toggle-btn" id="toggleMp3" aria-pressed="false" title="Rapide & Léger">
                                 <i class="fa-solid fa-compact-disc toggle-icon"></i>
                                 <div class="toggle-text-stack">
                                     <span class="toggle-title" data-i18n="format_mp3">MP3</span>
                                 </div>
                             </button>
-                            <button class="toggle-btn active" id="toggleM4b" title="Fichier Unique">
+                            <button class="toggle-btn active" id="toggleM4b" aria-pressed="true" title="Fichier Unique">
                                 <i class="fa-solid fa-book-bookmark toggle-icon"></i>
                                 <div class="toggle-text-stack">
                                     <span class="toggle-title" data-i18n="format_m4b">M4B</span>
@@ -212,17 +214,8 @@
                             </div>
                         </div>
                         <div class="format-hint" id="formatHint" data-i18n="format_hint_text">
-                            ⚡ <strong>Le Choix des Boss (MP3) :</strong> Rapide comme l'éclair ! Ton PC/Mac/Phone reste au frais et ta batterie te dira merci. 🚀
+                            📁 <strong>MP3 :</strong> un fichier par chapitre, réunis dans une archive ZIP. Lisible partout.
                         </div>
-                    </div>
-
-                    <!-- Mode Web : 1 canal, threads non applicables -->
-                    <div id="modeWebBox" class="form-group">
-                        <label data-i18n="mode_web_label">⚡ Mode Web (Canal Unique)</label>
-                        <div style="background:var(--bg-main); border:2px solid var(--border-black); padding:0.6rem 0.8rem; border-radius:8px; font-size:0.85rem; font-weight:600;" data-i18n="mode_web_desc">
-                            🔉 1 flux audio en direct. Jusqu'à 20 processus parallèles avec l'App Desktop !
-                        </div>
-                        <select id="selectThreadsWeb" style="display:none;"><option value="1" selected>1</option></select>
                     </div>
 
                     <!-- Mode Local : 20 threads applicables -->
@@ -238,7 +231,7 @@
                     </div>
 
                     <!-- Transition Dropdown -->
-                    <div class="form-group">
+                    <div class="form-group" id="transitionBox">
                         <label for="selectTransition" data-i18n="transition_label">Transition Sonore</label>
                         <select id="selectTransition" class="input-neubrutal">
                             <option value="none" data-i18n="trans_none">🚫 Sans transition (Enchaînement direct)</option>
@@ -259,7 +252,7 @@
                     </div>
 
                     <!-- Pitch Range -->
-                    <div class="form-group">
+                    <div class="form-group" id="pitchBox">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
                             <label for="rangePitch" data-i18n="pitch_label">Hauteur (Pitch)</label>
                             <span id="valPitch" style="font-weight:700; font-family:monospace;">0Hz</span>
@@ -330,7 +323,7 @@
 
                     <div id="actionButtonsRow" style="display:flex; gap:1rem;">
                         <button id="btnStartConversion" class="btn-main flex-1" style="font-size:1.1rem;">
-                            <i class="fa-solid fa-play"></i> <span data-i18n="start_btn">Lancer la Synthèse Vocale</span>
+                            <i class="fa-solid fa-play"></i> <span id="lblStart" data-i18n="start_btn">Lancer la Synthèse Vocale</span>
                         </button>
                         <button id="btnReset" class="btn-main pink">
                             <i class="fa-solid fa-rotate-left"></i> <span data-i18n="reset_btn">Changer de livre</span>
@@ -342,17 +335,18 @@
                         <div class="chapters-box" id="chaptersList">
                             <!-- Rendered chapters -->
                         </div>
+                        <p id="noticePages" class="voice-notice hidden"></p>
                     </div>
                 </div>
 
                 <!-- Step 3: Progress Dashboard -->
                 <div id="progressCard" class="hidden" style="display:flex; flex-direction:column; gap:1.5rem; margin-top:1.5rem;">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <h2 style="font-family:'Space Grotesk',sans-serif; font-size:1.4rem;" data-i18n="prog_title">
+                        <h2 style="font-family:'Space Grotesk',sans-serif; font-size:1.4rem;" id="progTitle" data-i18n="prog_title">
                             ⚡ Synthèse Vocale en cours...
                         </h2>
                         <button id="btnCancelConversion" class="btn-main pink" style="padding:0.5rem 1rem; font-size:0.9rem;">
-                            <i class="fa-solid fa-xmark"></i> <span data-i18n="cancel_btn">Annuler</span>
+                            <i class="fa-solid fa-xmark"></i> <span id="lblCancel" data-i18n="cancel_btn">Annuler</span>
                         </button>
                     </div>
 
@@ -388,13 +382,18 @@
 
                 <!-- Step 4: Finished View -->
                 <div id="finishedCard" class="hidden" style="text-align:center; display:flex; flex-direction:column; align-items:center; gap:1.2rem; padding:2rem 1rem;">
-                    <div style="font-size:4rem;">🎉</div>
-                    <h2 style="font-family:'Space Grotesk',sans-serif; font-size:2rem;" data-i18n="fin_title">Audiobook Synthétisé avec Succès !</h2>
-                    <p style="color:var(--text-muted); font-weight:500;" data-i18n="fin_desc">Tous les chapitres ont été générés directement sur votre navigateur.</p>
+                    <div id="finIcon" aria-hidden="true" style="font-size:4rem;">🎉</div>
+                    <h2 style="font-family:'Space Grotesk',sans-serif; font-size:2rem;" id="finTitle" tabindex="-1"></h2>
+                    <p style="color:var(--text-muted); font-weight:500;" id="finDesc"></p>
+                    <ul id="finManquants" class="fin-manquants hidden"></ul>
+                    <p id="finVides" class="voice-notice"></p>
+                    <button id="btnRelancer" class="btn-main hidden">
+                        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i> <span id="lblRelancer"></span>
+                    </button>
 
                     <div style="display:flex; gap:1rem; width:100%; max-width:500px; flex-wrap:wrap; margin-top:0.5rem;">
                         <button id="btnDownloadAudiobook" class="btn-main yellow flex-1">
-                            <i class="fa-solid fa-file-audio"></i> <span data-i18n="save_audio_btn">Sauvegarder l'Audiobook</span> (<span id="lblDownloadFormat">.zip</span>)
+                            <i class="fa-solid fa-file-audio"></i> <span>Sauvegarder l'Audiobook</span> (<span id="lblDownloadFormat">.zip</span>)
                         </button>
                         <button id="btnDownloadMp3Zip" class="btn-main purple flex-1 hidden">
                             <i class="fa-solid fa-file-zipper"></i> <span data-i18n="save_zip_btn">Télécharger en MP3 (.zip)</span>
@@ -416,7 +415,7 @@
     <!-- Footer -->
     <footer class="footer">
         <div class="footer-content">
-            <p>© 2026 <a href="https://github.com/jul1n/CalibAudio" target="_blank" style="text-decoration:none; color:inherit;"><strong>audiolivreur.ai</strong></a> · <span data-i18n="footer_text">Créé en Python 🐍 et JavaScript par <strong>Julien</strong></span></p>
+            <p>© 2026 <a href="https://github.com/jul1n/AudioLivreur" target="_blank" rel="noopener" style="text-decoration:none; color:inherit;"><strong>audiolivreur.ai</strong></a> · <span data-i18n="footer_text">Créé en Python 🐍 et JavaScript par <strong>Julien</strong></span></p>
             <div class="footer-links">
                 <button class="footer-link-btn" id="btnOpenModalHow" data-i18n="ft_how">Comment ça marche ?</button>
                 <button class="footer-link-btn" id="btnOpenModalLegal" data-i18n="ft_privacy">Confidentialité</button>
@@ -456,9 +455,10 @@
 
     <div id="srStatus" class="sr-only" role="status" aria-live="polite"></div>
 
-    <!-- Application Scripts (cache busting v0.9.0) -->
-    <script src="js/i18n.js?v=0.9.0"></script>
-    <script src="js/parsers/fileParser.js?v=0.9.0"></script>
-    <script src="js/app.js?v=0.9.0"></script>
+    <!-- Application Scripts (cache busting v0.10.0) -->
+    <script src="js/i18n.js?v=0.10.0"></script>
+    <script src="js/parsers/fileParser.js?v=0.10.0"></script>
+    <script src="js/bilan.js?v=0.10.0"></script>
+    <script src="js/app.js?v=0.10.0"></script>
 </body>
 </html>

@@ -1,53 +1,36 @@
-# 🎧 audiolivreur.ai — Studio de Synthèse Vocale d'Audiobooks (v0.1 Web)
+# audiolivreur.ai — le site
 
-[![GitHub Pages](https://img.shields.io/badge/Deploy-GitHub%20Pages-brightgreen)](https://jul1n.github.io/AudioLivreur/)
-[![Version](https://img.shields.io/badge/Version-v0.1-blue)](https://github.com/jul1n/AudioLivreur)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**audiolivreur.ai** est une Progressive Web App (PWA) **100% Client-Side** permettant de transformer vos livres numériques (EPUB, PDF, DOCX, TXT, MOBI) en livres audio MP3 de haute qualité, directement depuis votre navigateur web et en utilisant votre propre connexion internet.
+Cette branche est la version web d'AudioLivreur, publiée sur **https://jul1n.github.io/AudioLivreur/**.
+Le code se modifie sur la branche [`master`](https://github.com/jul1n/AudioLivreur), dossier `dependance/`,
+puis est recopié ici : la marche à suivre est dans son README, « Mettre le site à jour ».
 
----
+## Ce que fait la version web
 
-## ✨ Fonctionnalités Clés
+- Elle ouvre les fichiers EPUB, PDF, DOCX, TXT et MD sur votre appareil.
+- Elle lit le livre à voix haute, avec les voix de votre appareil, sans créer de fichier.
+- En français, elle crée aussi de vrais MP3, avec une voix à télécharger une fois (environ 70 Mo).
+- À la fin, elle dit si le livre est complet et permet de relancer les chapitres manquants.
 
-* 🟢 **100% Dans le Navigateur (Zero Server)** : La lecture du livre, l'extraction des chapitres et le packaging ZIP s'exécutent intégralement dans la mémoire de votre navigateur. Aucun fichier n'est téléversé sur un serveur externe.
-* ⚡ **Requêtes Vocales sur IP Cliente** : La synthèse vocale communique en WebSocket directement depuis votre connexion internet vers le service public Microsoft Edge Read Aloud. Aucun risque de blocage ou d'erreur 429 liée à un serveur centralisé.
-* 📖 **Support Multi-formats** : Extraction native des fichiers **EPUB**, **PDF**, **DOCX**, **TXT** et **MOBI**.
-* 🎙️ **Voix Neuronales Internationales** : Choix de voix haute définition en Français, Anglais, Espagnol, Allemand, Italien... avec ajustement de la vitesse de lecture et du pitch.
-* 🎨 **Design Neubrutaliste Épuré** : Interface moderne, intuitive et réactive avec fenêtres modales d'information.
-* 📱 **PWA Installable** : Fonctionne hors-ligne et peut être installée comme une application sur Windows, macOS, iOS et Android.
+Pour le M4B, les autres langues et plus de voix, utilisez la
+[version pour ordinateur](https://github.com/jul1n/AudioLivreur/releases/latest).
 
----
+## Vie privée
 
-## 🚀 Utilisation & Déploiement
+Le livre n'est jamais envoyé à AudioLivreur. La voix qui crée les MP3 est calculée dans le navigateur ; elle
+est téléchargée depuis huggingface.co, après votre accord. Une voix de lecture marquée ☁️ envoie le texte lu à
+son fournisseur, Microsoft ou Google selon le navigateur ; une voix installée sur l'appareil n'envoie rien.
 
-### 1. En Ligne via GitHub Pages
-L'application est directement accessible sans aucune installation sur :
-👉 **[https://jul1n.github.io/AudioLivreur/](https://jul1n.github.io/AudioLivreur/)**
+## Essayer en local
 
-### 2. Lancement en Local
-Pour lancer l'application localement sur votre ordinateur :
 ```bash
-# Clonez le dépôt
-git clone https://github.com/jul1n/AudioLivreur.git
-cd AudioLivreur
-
-# Lancez un petit serveur HTTP local (Python 3)
-python -m http.server 8000
+python -m http.server 8080
 ```
-Ouvrez ensuite **`http://localhost:8000`** dans votre navigateur.
+Ouvrez ensuite http://localhost:8080. Hors de `github.io`, la page se croit dans l'application locale et cherche
+son serveur : pour essayer la version web, publiez-la sur GitHub Pages.
 
----
+## Licence
 
-## 🏛️ Ancienne Version Desktop (Python)
-
-Si vous cherchez la version initiale autonome pour Windows/macOS développée en Python (PyInstaller + CustomTkinter), elle a été archivée en toute sécurité sur la branche dédiée :
-👉 **[Branche desktop-version](https://github.com/jul1n/AudioLivreur/tree/desktop-version)**
-
----
-
-## 🛠️ Stack Technique Web (v0.1)
-
-* **UI & Style** : HTML5, Vanilla CSS (Neubrutalism Design System), Google Fonts (*Space Grotesk* & *Plus Jakarta Sans*), FontAwesome.
-* **Moteur TTS** : JavaScript WebSocket natif avec chiffrement DRM `Sec-MS-GEC` (Web Crypto API SHA-256).
-* **Extracteurs de Documents** : `JSZip` (EPUB), `pdf.js` (PDF), `mammoth.browser.js` (DOCX).
+Le code est sous [licence MIT](LICENSE). Elle ne couvre ni les livres que vous convertissez, ni les voix, ni
+les bibliothèques, polices et icônes de tiers : voir [`LICENCES.md`](js/vendor/LICENCES.md).
