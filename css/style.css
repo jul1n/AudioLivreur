@@ -699,9 +699,13 @@ body {
 .skip-link:focus { top: 8px; }
 
 :focus-visible {
-    outline: 3px solid var(--accent-purple, #7c3aed);
+    outline: 3px solid #5b21b6;
     outline-offset: 2px;
 }
+.voice-notice { margin-top: 0.4rem; font-size: 0.85rem; line-height: 1.4; color: var(--text-muted); }
+.voice-notice:empty { display: none; }
+.fin-manquants { max-width: 560px; margin: 0; padding-inline-start: 1.4rem; text-align: start; font-weight: 600; overflow-wrap: anywhere; }
+.chapter-play-btn { display: inline-flex; align-items: center; gap: 6px; padding: 2px; background: none; border: none; cursor: pointer; font: inherit; color: #047857; }
 .custom-select-option:focus { outline: none; background: var(--bg-main, #f8f6f0); }
 #metricsGrid:focus-visible { border-radius: 8px; }
 main:focus { outline: none; }
