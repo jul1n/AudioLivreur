@@ -9,15 +9,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Sur GitHub Pages, le serveur local éventuel est appelé explicitement ; en local, adresse relative.
     const LOCAL_API = isGitHubPages ? 'http://localhost:8000' : '';
 
-    // Le moteur de voix est chargé à la demande : voix du navigateur en ligne, voix Microsoft en local.
-    await FileParser.loadLibrary(isGitHubPages ? 'webspeech' : 'edge');
-    const ttsClient = isGitHubPages ? new WebSpeechTtsClient() : new EdgeTtsClient();
+    // Le moteur de voix est chargé à la demande. En local, le serveur fabrique le son. En ligne :
+    // - « lecteur » lit à voix haute avec les voix du navigateur, sans créer de fichier ;
+    // - « ttsClient » calcule de vrais MP3 dans la page, avec une voix téléchargée après accord.
+    await Promise.all(isGitHubPages
+        ? [FileParser.loadLibrary('webspeech'), FileParser.loadLibrary('voixpage')]
+        : [FileParser.loadLibrary('edge')]);
+    const lecteur = isGitHubPages ? new WebSpeechTtsClient() : null;
+    const ttsClient = isGitHubPages ? new VoixPageClient() : new EdgeTtsClient();
     let currentBookData = null;
     let currentProjectId = null;
     let generatedAudioFiles = [];
     let isConverting = false;
-    let cancelRequested = false;
-    let currentFormat = 'm4b';
+    let conversionEnCours = null;   // { annulee } : une conversion annulée ne touche plus au livre suivant
+    let etatsChapitres = [];        // 'attente', 'fait', 'vide' (aucun texte à lire) ou 'erreur'
+    let erreursChapitres = [];      // message de la dernière erreur de chaque chapitre
+    let reglagesConversion = null;  // voix et transition gardées pour relancer les chapitres manquants
+    let currentFormat = isGitHubPages ? 'mp3' : 'm4b';
 
     // Discord-style funny loading messages are now in i18n
     function getRandomFunnyMessage() {
@@ -34,7 +42,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         selectLanguage: document.getElementById('selectLanguage'),
         selectVoice: document.getElementById('selectVoice'),
-        selectThreads: document.getElementById(isGitHubPages ? 'selectThreadsWeb' : 'selectThreadsLocal'),
+        voiceNotice: document.getElementById('voiceNotice'),
+        selectThreads: isGitHubPages ? null : document.getElementById('selectThreadsLocal'),
         selectTransition: document.getElementById('selectTransition'),
         btnTestVoice: document.getElementById('btnTestVoice'),
         rangeRate: document.getElementById('rangeRate'),
@@ -65,6 +74,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         statEstTime: document.getElementById('statEstTime'),
         chaptersList: document.getElementById('chaptersList'),
         btnStartConversion: document.getElementById('btnStartConversion'),
+        lblStart: document.getElementById('lblStart'),
+        noticePages: document.getElementById('noticePages'),
         btnReset: document.getElementById('btnReset'),
 
         progressCard: document.getElementById('progressCard'),
@@ -79,6 +90,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         btnCancelConversion: document.getElementById('btnCancelConversion'),
 
         finishedCard: document.getElementById('finishedCard'),
+        finIcon: document.getElementById('finIcon'),
+        finTitle: document.getElementById('finTitle'),
+        finDesc: document.getElementById('finDesc'),
+        finManquants: document.getElementById('finManquants'),
+        finVides: document.getElementById('finVides'),
+        btnRelancer: document.getElementById('btnRelancer'),
         btnDownloadAudiobook: document.getElementById('btnDownloadAudiobook'),
         btnDownloadMp3Zip: document.getElementById('btnDownloadMp3Zip'),
         btnDownloadTranscript: document.getElementById('btnDownloadTranscript'),
@@ -97,8 +114,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Ajustement de l'interface (Web vs Local)
     if (isGitHubPages) {
         if (document.getElementById('demoBanner')) document.getElementById('demoBanner').style.display = 'flex';
-        if (document.getElementById('modeWebBox')) document.getElementById('modeWebBox').style.display = 'block';
         if (document.getElementById('modeLocalBox')) document.getElementById('modeLocalBox').style.display = 'none';
+        document.querySelector('.hero-subtitle')?.setAttribute('data-i18n', 'hero_subtitle_web');
         // Sans serveur local : pas d'historique des projets ni de « moteur local »
         const btnHistory = document.getElementById('btnHistory');
         if (btnHistory) btnHistory.style.display = 'none';
@@ -112,7 +129,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     } else {
         if (document.getElementById('demoBanner')) document.getElementById('demoBanner').style.display = 'none';
-        if (document.getElementById('modeWebBox')) document.getElementById('modeWebBox').style.display = 'none';
         if (document.getElementById('modeLocalBox')) document.getElementById('modeLocalBox').style.display = 'block';
         
         // Header Text for Local
@@ -201,11 +217,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             if(currentFormat === 'mp3') {
                 elements.formatHint.innerHTML = window.t('format_hint_text');
             } else {
-                elements.formatHint.innerHTML = window.t('format_m4b_hint_text') || `🔥 <strong>Mode M4B Unique (Attention les cuisses !) :</strong> Ton navigateur va faire de la musculation intensive pour tout fusionner. Risque de faire chauffer ton PC ou ton smartphone en mode radiateur d'appoint ! 🏋️‍♂️🔥`;
+                elements.formatHint.innerHTML = window.t('format_m4b_hint_text');
             }
+            if (!elements.finishedCard.classList.contains('hidden')) afficherBilan();
+            if (elements.selectVoice.options.length > 0) updateVoiceSelect();
+            afficherPagesEcartees();
             if (currentBookData && currentBookData.chapters.length > 0 && !isConverting) {
                 // Update badge words label
-                const totalWords = currentBookData.chapters.reduce((sum, ch) => sum + ch.text.split(/\s+/).length, 0);
+                const totalWords = currentBookData.chapters.reduce((sum, ch) => sum + ch.text.split(/\s+/).filter(Boolean).length, 0);
                 const totalMinutes = Math.round(totalWords / 150);
                 // Les statistiques globales (statChapters, statWords, statEstTime) sont déjà traduites
                 // par la fonction applyTranslations via leurs attributs data-i18n respectifs.
@@ -216,7 +235,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const badge = document.getElementById(`chapter-badge-${idx}`);
                     if(badge) {
                         const wordCount = ch.text.split(/\s+/).length;
-                        badge.innerHTML = `<span id="chapter-status-${idx}"><i class="fa-solid fa-clock" style="color:var(--text-muted)"></i></span> &nbsp;${wordCount.toLocaleString('fr-FR')} ${window.t('stat_words')}`;
+                        const statut = document.getElementById(`chapter-status-${idx}`)?.outerHTML || '';
+                        badge.innerHTML = `${statut} &nbsp;${wordCount.toLocaleString('fr-FR')} ${window.t('stat_words')}`;
                     }
                 });
             }
@@ -246,21 +266,29 @@ document.addEventListener('DOMContentLoaded', async () => {
         currentFormat = 'mp3';
         elements.toggleMp3.classList.add('active');
         elements.toggleM4b.classList.remove('active');
+        elements.toggleMp3.setAttribute('aria-pressed', 'true');
+        elements.toggleM4b.setAttribute('aria-pressed', 'false');
         elements.formatHint.innerHTML = window.t('format_hint_text');
         if (elements.lblDownloadFormat) elements.lblDownloadFormat.textContent = `.zip MP3`;
         const m4bOpts = document.getElementById('m4bOptionsContainer');
         if (m4bOpts) m4bOpts.style.display = 'none';
+        if (!elements.finishedCard.classList.contains('hidden')) afficherBilan();
     });
 
     elements.toggleM4b.addEventListener('click', () => {
         currentFormat = 'm4b';
         elements.toggleM4b.classList.add('active');
         elements.toggleMp3.classList.remove('active');
-        elements.formatHint.innerHTML = window.t('format_m4b_hint_text') || `🔥 <strong>Mode M4B Unique (Attention les cuisses !) :</strong> Ton navigateur va faire de la musculation intensive pour tout fusionner. Risque de faire chauffer ton PC ou ton smartphone en mode radiateur d'appoint ! 🏋️‍♂️🔥`;
+        elements.toggleM4b.setAttribute('aria-pressed', 'true');
+        elements.toggleMp3.setAttribute('aria-pressed', 'false');
+        elements.formatHint.innerHTML = window.t('format_m4b_hint_text');
         if (elements.lblDownloadFormat) elements.lblDownloadFormat.textContent = `.m4b Unique`;
         const m4bOpts = document.getElementById('m4bOptionsContainer');
         if (m4bOpts) m4bOpts.style.display = 'block';
+        if (!elements.finishedCard.classList.contains('hidden')) afficherBilan();
     });
+    // En ligne, le MP3 est le format de départ : le M4B demande l'application locale
+    if (isGitHubPages) elements.toggleMp3.click();
 
     const sampleTextsByLang = {
         'fr': "Bonjour ! Ceci est un extrait de test de la voix sélectionnée pour votre livre audio.",
@@ -334,11 +362,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         );
     });
 
-    elements.btnOpenModalLegal.addEventListener('click', () => {
+    elements.btnOpenModalLegal.addEventListener('click', async () => {
         openModal(
-            window.t('modal_legal_title') || "🔒 Zéro Tracas & 100% Privé", 
-            window.t('modal_legal_body') || "<p>Contenu non chargé</p>"
+            window.t('modal_legal_title'),
+            window.t(isGitHubPages ? 'modal_legal_body_web' : 'modal_legal_body_local')
         );
+        if (!isGitHubPages || !await VoixPageClient.estTelechargee(VoixPageClient.MODELES.fr.id)) return;
+        const bouton = document.createElement('button');
+        bouton.className = 'pill-btn';
+        bouton.id = 'btnSupprimerVoix';
+        bouton.textContent = window.t('voix_supprimer');
+        bouton.addEventListener('click', async () => {
+            await VoixPageClient.supprimer();
+            bouton.replaceWith(document.createTextNode(window.t('voix_supprimee')));
+            elements.btnCloseModal.focus();  // le bouton disparaît : sans cela, Échap ne fermerait plus
+        });
+        elements.modalBody.appendChild(bouton);
     });
 
     elements.btnOpenModalContact.addEventListener('click', () => {
@@ -355,26 +394,79 @@ document.addEventListener('DOMContentLoaded', async () => {
         );
     });
 
+    // Ce que fait la voix choisie : 'serveur' (application locale), 'page' (MP3 calculé dans
+    // le navigateur) ou 'lecture' (lecture à voix haute, sans fichier).
+    function modeVoix() {
+        if (!isGitHubPages) return 'serveur';
+        return VoixPageClient.modele(elements.selectVoice.value) ? 'page' : 'lecture';
+    }
+
     function updateVoiceSelect() {
         const lang = elements.selectLanguage.value;
-        const voices = ttsClient.getVoices(lang);
+        const precedente = elements.selectVoice.value;
         elements.selectVoice.innerHTML = '';
-
-        voices.forEach(v => {
+        const ajouter = (parent, valeur, texte, enLigne = false) => {
             const opt = document.createElement('option');
-            opt.value = v.ShortName;
-            opt.textContent = v.LocalName;
-            elements.selectVoice.appendChild(opt);
-        });
+            opt.value = valeur;
+            opt.textContent = texte;
+            if (enLigne) opt.dataset.enLigne = '1';
+            parent.appendChild(opt);
+        };
+        const groupe = (cle) => {
+            const g = document.createElement('optgroup');
+            g.label = window.t(cle);
+            elements.selectVoice.appendChild(g);
+            return g;
+        };
+
+        if (isGitHubPages) {
+            const modele = VoixPageClient.MODELES[lang];
+            if (modele && VoixPageClient.estDisponible()) ajouter(groupe('voix_groupe_fichier'), modele.id, `🎧 ${modele.nom}`);
+            const lecture = groupe('voix_groupe_lecture');
+            lecteur.getVoices(lang).forEach(v => ajouter(lecture, v.ShortName, v.LocalName, v.enLigne));
+        } else {
+            ttsClient.getVoices(lang).forEach(v => ajouter(elements.selectVoice, v.ShortName, v.LocalName));
+        }
 
         const options = Array.from(elements.selectVoice.options);
-        let preferred = options.find(o => o.value.includes('VivienneMultilingual'));
-        if (!preferred) preferred = options.find(o => o.value.toLowerCase().includes('multilingual'));
-        if (!preferred) preferred = options.find(o => o.value.includes('Remy'));
+        let preferred = options.find(o => precedente && o.value === precedente);
+        if (!isGitHubPages) {
+            if (!preferred) preferred = options.find(o => o.value.includes('VivienneMultilingual'));
+            if (!preferred) preferred = options.find(o => o.value.toLowerCase().includes('multilingual'));
+            if (!preferred) preferred = options.find(o => o.value.includes('Remy'));
+        }
         if (!preferred && options.length > 0) preferred = options[0];
 
         if (preferred) {
             preferred.selected = true;
+        }
+        afficherModeVoix();
+    }
+
+    // Dit sous la voix si le texte part sur Internet et si un fichier sera créé,
+    // et ne montre que les réglages qui servent.
+    function afficherModeVoix() {
+        const mode = modeVoix();
+        const option = elements.selectVoice.selectedOptions[0];
+        let avis;
+        if (mode === 'page') avis = window.t('avis_page');
+        else if (mode === 'serveur') {
+            avis = window.t(/^(kokoro|piper)_/.test(elements.selectVoice.value) ? 'avis_locale' : 'avis_microsoft');
+        } else {
+            avis = window.t(option?.dataset.enLigne ? 'avis_lecture_en_ligne' : 'avis_lecture');
+            if (!VoixPageClient.MODELES[elements.selectLanguage.value]) avis += ` ${window.t('avis_sans_fichier')}`;
+        }
+        elements.voiceNotice.textContent = avis;
+
+        const cle = { serveur: 'start_btn', page: 'creer_btn', lecture: 'lire_btn' }[mode];
+        elements.lblStart.setAttribute('data-i18n', cle);
+        elements.lblStart.textContent = window.t(cle);
+
+        document.getElementById('formatBox').classList.toggle('hidden', mode === 'lecture');
+        document.getElementById('transitionBox').classList.toggle('hidden', mode === 'lecture');
+        document.getElementById('pitchBox').classList.toggle('hidden', mode === 'page');
+        if (isGitHubPages && currentBookData && !isConverting) {
+            currentBookData.chapters.forEach((_, idx) => preparerBoutonLecture(idx));
         }
     }
 
@@ -383,6 +475,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     updateVoiceSelect();
     elements.selectLanguage.addEventListener('change', updateVoiceSelect);
+    elements.selectVoice.addEventListener('change', afficherModeVoix);
     
     // For Web Speech API to reload voices when they become available
     if (isGitHubPages && window.speechSynthesis) {
@@ -459,25 +552,39 @@ document.addEventListener('DOMContentLoaded', async () => {
         const rate = parseInt(elements.rangeRate.value);
         const pitch = parseInt(elements.rangePitch.value);
 
+        const mode = modeVoix();
+        if (mode === 'page' && !await accordVoix()) return;
+
+        const afficherEtat = (texte) => {
+            elements.btnTestVoice.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span></span>`;
+            elements.btnTestVoice.lastElementChild.textContent = texte;
+        };
         elements.btnTestVoice.disabled = true;
-        elements.btnTestVoice.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Connexion Microsoft...`;
+        afficherEtat(window.t('voix_preparation'));
 
         try {
             const testText = sampleTextsByLang[lang] || sampleTextsByLang['fr'];
-            await ttsClient.testVoice(testText, { voice, rate, pitch }, (status) => {
+            if (mode === 'page') {
+                await ttsClient.preparer(voice, (recu, total) => afficherEtat(texteTelechargement(recu, total)));
+                afficherEtat(window.t('voix_preparation'));
+            }
+            await (mode === 'lecture' ? lecteur : ttsClient).testVoice(testText, { voice, rate, pitch, langue: lang }, (status) => {
                 if (voice.startsWith('kokoro_') && status.includes('Connexion')) {
                     elements.btnTestVoice.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Chargement IA (1er lancement lent)...`;
                 } else {
                     elements.btnTestVoice.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${status}`;
                 }
             });
-            showToast(window.t('toast_test_playing') || "Lecture audio en cours...");
+            if (mode !== 'lecture') showToast(window.t('toast_test_playing') || "Lecture audio en cours...");
         } catch (err) {
+            if (err.name === 'AbortError') return;
             console.warn("Test vocal : ", err);
-            showToast(window.t('toast_test_err') || "Serveur temporairement indisponible. Réessayez.", true);
+            showToast(escapeHtml(mode === 'page' ? window.t('voix_err_chargement', { err: err.message })
+                : mode === 'lecture' ? window.t('lecture_err', { err: err.message })
+                : window.t('toast_test_err')), true);
         } finally {
             elements.btnTestVoice.disabled = false;
-            elements.btnTestVoice.innerHTML = `<i class="fa-solid fa-volume-high"></i> Tester la Voix`;
+            elements.btnTestVoice.innerHTML = `<i class="fa-solid fa-volume-high"></i> <span data-i18n="test_voice_btn">${window.t('test_voice_btn')}</span>`;
         }
     });
 
@@ -565,7 +672,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             elements.metaTitle.value = currentBookData.title;
             elements.metaAuthor.value = currentBookData.author;
             
-            const totalWords = currentBookData.chapters.reduce((sum, ch) => sum + ch.text.split(/\s+/).length, 0);
+            const totalWords = currentBookData.chapters.reduce((sum, ch) => sum + ch.text.split(/\s+/).filter(Boolean).length, 0);
             elements.statChapters.textContent = currentBookData.chapters.length;
             elements.statWords.textContent = totalWords.toLocaleString('fr-FR');
             const totalMinutes = Math.round(totalWords / 150);
@@ -583,24 +690,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (elements.btnCropCover) elements.btnCropCover.classList.add('hidden');
             }
 
-            elements.chaptersList.innerHTML = '';
-            currentBookData.chapters.forEach((ch, idx) => {
-                const item = document.createElement('div');
-                item.className = 'chapter-row';
-                item.id = `chapter-row-${idx}`;
-                const wordCount = ch.text.split(/\s+/).length;
-                item.innerHTML = `
-                    <span><strong>${idx + 1}.</strong> ${escapeHtml(ch.title)}</span>
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <span id="chapter-play-${idx}" style="display:none; align-items:center; gap:6px; cursor:pointer;" title="${window.t('play_chapter_title')}">
-                            <span id="chapter-play-icon-${idx}"><i class="fa-solid fa-circle-play fa-xl" style="color:var(--accent-mint)"></i></span>
-                            <span id="chapter-play-time-${idx}" style="font-size:0.75rem; color:var(--text-muted); font-family:monospace; display:none;"></span>
-                        </span>
-                        <span id="chapter-badge-${idx}" class="pill-badge" style="font-size:0.75rem; transition: background-color 0.3s;"><span id="chapter-status-${idx}"><i class="fa-solid fa-clock" style="color:var(--text-muted)"></i></span> &nbsp;${wordCount.toLocaleString('fr-FR')} ${window.t('stat_words')}</span>
-                    </div>
-                `;
-                elements.chaptersList.appendChild(item);
-            });
+            etatsChapitres = [];
+            afficherChapitres();
+            afficherPagesEcartees();
 
             currentProjectId = 'proj_' + Date.now();
             saveProjectToServer();
@@ -624,7 +716,64 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
+    // Liste des chapitres ; « faits » contient les numéros des chapitres déjà créés
+    function afficherChapitres(faits = new Set()) {
+        elements.chaptersList.innerHTML = '';
+        currentBookData.chapters.forEach((ch, idx) => {
+            const item = document.createElement('div');
+            item.className = 'chapter-row';
+            item.id = `chapter-row-${idx}`;
+            const wordCount = ch.text.split(/\s+/).filter(Boolean).length;
+            const fait = faits.has(idx);
+            item.innerHTML = `
+                <span><strong>${idx + 1}.</strong> ${escapeHtml(ch.title)}</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <button type="button" class="chapter-play-btn" id="chapter-play-${idx}" style="${fait ? '' : 'display:none;'}" title="${escapeHtml(window.t('play_chapter_title'))}" aria-label="${escapeHtml(`${window.t('play_chapter_title')} : ${idx + 1}. ${ch.title}`)}" aria-pressed="false">
+                        <span id="chapter-play-icon-${idx}"><i class="fa-solid fa-circle-play fa-xl" aria-hidden="true"></i></span>
+                        <span id="chapter-play-time-${idx}" style="font-size:0.75rem; color:var(--text-muted); font-family:monospace; display:none;"></span>
+                    </button>
+                    <span id="chapter-badge-${idx}" class="pill-badge" style="font-size:0.75rem; transition: background-color 0.3s; ${fait ? 'background-color: var(--accent-mint);' : ''}">
+                        <span id="chapter-status-${idx}">${fait ? '<i class="fa-solid fa-circle-check" style="color:var(--text-main)"></i>' : '<i class="fa-solid fa-clock" style="color:var(--text-muted)"></i>'}</span>
+                        &nbsp;${wordCount.toLocaleString('fr-FR')} ${window.t('stat_words')}
+                    </span>
+                </div>
+            `;
+            elements.chaptersList.appendChild(item);
+        });
+        if (isGitHubPages) currentBookData.chapters.forEach((_, idx) => preparerBoutonLecture(idx));
+    }
+
+    // Signale les pages du fichier qui ne deviennent pas des chapitres
+    function afficherPagesEcartees() {
+        const pages = currentBookData?.ecartees || [];
+        elements.noticePages.classList.toggle('hidden', pages.length === 0);
+        elements.noticePages.textContent = pages.length === 0 ? '' : window.t('pages_ecartees', {
+            n: pages.length,
+            liste: pages.slice(0, 8).join(', ') + (pages.length > 8 ? ` ${window.t('bilan_autres', { n: pages.length - 8 })}` : '')
+        });
+    }
+
+    // Sans fichier à écouter, le bouton d'un chapitre lance la lecture à voix haute à partir de lui
+    function preparerBoutonLecture(idx) {
+        const bouton = document.getElementById(`chapter-play-${idx}`);
+        if (!bouton || generatedAudioFiles.some(f => f.index === idx)) return;
+        const lecture = modeVoix() === 'lecture';
+        bouton.style.display = lecture ? '' : 'none';
+        const texte = window.t('lire_depuis');
+        bouton.title = texte;
+        bouton.setAttribute('aria-label', `${texte} : ${idx + 1}. ${currentBookData.chapters[idx].title}`);
+        bouton.onclick = lecture ? () => lireLivre(idx) : null;
+    }
+
     function resetToDropzone() {
+        if (conversionEnCours) conversionEnCours.annulee = true;
+        isConverting = false;
+        if (isGitHubPages) { lecteur.arreter(); ttsClient.arreter(); }
+        window.currentPlayingAudio?.pause();
+        window.currentPlayingAudio = null;
+        window.currentPlayingIndex = null;
+        generatedAudioFiles = [];
+        etatsChapitres = [];
         currentBookData = null;
         currentProjectId = null;
         
@@ -671,212 +820,360 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    elements.btnStartConversion.addEventListener('click', async () => {
-        if (!currentBookData || currentBookData.chapters.length === 0) return;
+    // Demande l'accord avant de télécharger la voix ; vrai si elle est déjà là ou acceptée
+    async function accordVoix(proposerLecture = false) {
+        if (await VoixPageClient.estTelechargee(elements.selectVoice.value)) return true;
+        return new Promise((resolve) => {
+            openModal(window.t('accord_titre'), window.t('accord_texte'));
+            let reponse = false;
+            const boutons = document.createElement('div');
+            boutons.style.cssText = 'display:flex; gap:0.8rem; flex-wrap:wrap; margin-top:1rem;';
+            const ajouter = (id, cle, classe, valeur) => {
+                const b = document.createElement('button');
+                b.id = id;
+                b.className = `btn-main ${classe}`;
+                b.textContent = window.t(cle);
+                b.addEventListener('click', () => { reponse = valeur; closeModal(); });
+                boutons.appendChild(b);
+            };
+            ajouter('btnAccordVoix', 'accord_oui', 'yellow', true);
+            if (proposerLecture) ajouter('btnAccordLecture', 'accord_lire', 'purple', 'lecture');
+            elements.modalBody.appendChild(boutons);
+            // Fermer la fenêtre, de n'importe quelle façon, sans accepter : rien n'est téléchargé
+            const observateur = new MutationObserver(() => {
+                if (!elements.modalOverlay.classList.contains('hidden')) return;
+                observateur.disconnect();
+                resolve(reponse);
+            });
+            observateur.observe(elements.modalOverlay, { attributes: true, attributeFilter: ['class'] });
+        });
+    }
 
-        isConverting = true;
-        cancelRequested = false;
-        generatedAudioFiles = [];
+    const texteTelechargement = (recu, total) => window.t('voix_telechargement', {
+        recu: Math.floor(recu / 1e6), total: Math.round(total / 1e6)
+    });
 
+    // Prépare l'écran de suivi, commun à la conversion et à la lecture à voix haute
+    function ouvrirSuivi(cleTitre, cleArret, avecMesures) {
         document.getElementById('actionButtonsRow').classList.add('hidden');
+        elements.finishedCard.classList.add('hidden');
+        elements.bookDetailsCard.classList.remove('hidden');
         elements.progressCard.classList.remove('hidden');
+        elements.metricsGrid.classList.toggle('hidden', !avecMesures);
+        const titre = document.getElementById('progTitle');
+        titre.setAttribute('data-i18n', cleTitre);
+        titre.textContent = window.t(cleTitre);
+        const arret = document.getElementById('lblCancel');
+        arret.setAttribute('data-i18n', cleArret);
+        arret.textContent = window.t(cleArret);
+        majProgression(0);
+    }
 
-        const totalChapters = currentBookData.chapters.length;
-        for(let i=0; i<totalChapters; i++) {
-            const row = document.getElementById(`chapter-row-${i}`);
-            const stat = document.getElementById(`chapter-status-${i}`);
-            const badge = document.getElementById(`chapter-badge-${i}`);
-            if(row) row.style.border = '';
-            if(stat) stat.innerHTML = `<i class="fa-solid fa-clock" style="color:var(--text-muted)"></i>`;
-            if(badge) badge.style.backgroundColor = '';
-        }
+    function majProgression(percent) {
+        elements.progressBarFill.style.width = `${percent}%`;
+        elements.progressPercentText.textContent = `${percent}%`;
+        document.getElementById('progressBar').setAttribute('aria-valuenow', String(percent));
+    }
 
-        const voice = elements.selectVoice.value;
-        const rate = parseInt(elements.rangeRate.value);
-        const pitch = parseInt(elements.rangePitch.value);
+    function marquerChapitre(i, etat) {
+        const [bordure, fond, icone] = {
+            attente: ['', '', '<i class="fa-solid fa-clock" style="color:var(--text-muted)"></i>'],
+            encours: ['2px solid var(--accent-blue)', '', '<i class="fa-solid fa-spinner fa-spin" style="color:var(--text-main)"></i>'],
+            fait: ['2px solid var(--accent-mint)', 'var(--accent-mint)', '<i class="fa-solid fa-check" style="color:var(--text-main)"></i>'],
+            vide: ['', '', '<span aria-hidden="true">∅</span>'],
+            erreur: ['2px solid var(--accent-pink)', 'var(--accent-pink)', '<i class="fa-solid fa-triangle-exclamation" style="color:var(--text-main)"></i>']
+        }[etat];
+        const row = document.getElementById(`chapter-row-${i}`);
+        const badge = document.getElementById(`chapter-badge-${i}`);
+        const stat = document.getElementById(`chapter-status-${i}`);
+        if (row) row.style.border = bordure;
+        if (badge) badge.style.backgroundColor = fond;
+        if (stat) stat.innerHTML = icone;
+    }
 
-        const safeTitle = elements.metaTitle.value || 'Audiobook';
-        log(window.t('msg_start_synth', { title: safeTitle }), 'info');
-        log(`💡 ${getRandomFunnyMessage()}`, 'info');
-
-        const totalWordsOverall = currentBookData.chapters.reduce((sum, ch) => sum + ch.text.split(/\s+/).length, 0);
-        let processedWordsOverall = 0;
-        const startTime = Date.now();
-
-        elements.metricWords.textContent = `0 / ${totalWordsOverall.toLocaleString('fr-FR')}`;
-
-        const maxThreads = parseInt(elements.selectThreads.value) || 5;
-        let currentIndex = 0;
-
-        async function tagAudioBlob(blob, title, author, bookTitle, trackNum, coverUrl) {
-            await FileParser.loadLibrary('id3').catch(() => null);
-            if (typeof ID3Writer === 'undefined') return blob;
-            try {
-                const arrayBuffer = await blob.arrayBuffer();
-                const writer = new ID3Writer(arrayBuffer);
-                writer.setFrame('TIT2', title)
-                      .setFrame('TPE1', [author])
-                      .setFrame('TALB', bookTitle)
-                      .setFrame('TRCK', trackNum);
-                      
-                if (coverUrl) {
-                    const coverResp = await fetch(coverUrl);
-                    const coverBuffer = await coverResp.arrayBuffer();
-                    writer.setFrame('APIC', {
-                        type: 3, // front cover
-                        data: coverBuffer,
-                        description: 'Cover',
-                        useUnicodeEncoding: false
-                    });
-                }
-                writer.addTag();
-                return new Blob([writer.arrayBuffer], { type: 'audio/mp3' });
-            } catch(err) {
-                console.warn("Erreur d'injection ID3 de la pochette : ", err);
-                return blob;
+    elements.btnStartConversion.addEventListener('click', async () => {
+        if (!currentBookData || isConverting) return;
+        if (modeVoix() === 'lecture') { lireLivre(0); return; }
+        if (modeVoix() === 'page') {
+            const accord = await accordVoix(true);
+            if (accord === 'lecture') {
+                const voix = [...elements.selectVoice.options].find(o => !VoixPageClient.modele(o.value));
+                if (voix) { voix.selected = true; afficherModeVoix(); lireLivre(0); }
+                return;
             }
+            if (!accord || !currentBookData || isConverting) return;
         }
+
+        generatedAudioFiles = [];
+        erreursChapitres = [];
+        // Un chapitre sans une seule lettre ne peut pas donner de son : il n'est ni réussi ni manquant
+        etatsChapitres = currentBookData.chapters.map(ch => Bilan.aDuTexte(ch.text) ? 'attente' : 'vide');
+        reglagesConversion = {
+            voice: elements.selectVoice.value,
+            rate: parseInt(elements.rangeRate.value),
+            pitch: parseInt(elements.rangePitch.value),
+            transition: elements.selectTransition.value
+        };
+        log(window.t('msg_start_synth', { title: elements.metaTitle.value || 'Audiobook' }), 'info');
+        log(`💡 ${getRandomFunnyMessage()}`, 'info');
+        await convertirChapitres();
+    });
+
+    // Relance seulement les chapitres manquants, avec la même voix ; les autres sont gardés
+    elements.btnRelancer.addEventListener('click', () => {
+        if (currentBookData && !isConverting) convertirChapitres();
+    });
+
+    // Fermer l'onglet pendant une conversion perdrait les chapitres déjà créés
+    window.addEventListener('beforeunload', (e) => {
+        if (isConverting && conversionEnCours && !conversionEnCours.lecture) e.preventDefault();
+    });
+
+    // MP3 de silence pur généré localement (environ 1.5 sec)
+    const SILENCE_MP3_B64 = "//UQQAAAAAD/+xDEAAPAAAGkAAAAIAAANIAAAARMQU1FMy4xMDEgKGJldGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMQpg8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxFMDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDEfIPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMSmA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxM+DwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/7EMTWA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sQxNYDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/7EMTWA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV";
+
+    async function tagAudioBlob(blob, title, author, bookTitle, trackNum, coverUrl) {
+        await FileParser.loadLibrary('id3').catch(() => null);
+        if (typeof ID3Writer === 'undefined') return blob;
+        try {
+            const arrayBuffer = await blob.arrayBuffer();
+            const writer = new ID3Writer(arrayBuffer);
+            writer.setFrame('TIT2', title)
+                  .setFrame('TPE1', [author])
+                  .setFrame('TALB', bookTitle)
+                  .setFrame('TRCK', trackNum);
+                  
+            if (coverUrl) {
+                const coverResp = await fetch(coverUrl);
+                const coverBuffer = await coverResp.arrayBuffer();
+                writer.setFrame('APIC', {
+                    type: 3, // front cover
+                    data: coverBuffer,
+                    description: 'Cover',
+                    useUnicodeEncoding: false
+                });
+            }
+            writer.addTag();
+            return new Blob([writer.arrayBuffer], { type: 'audio/mp3' });
+        } catch(err) {
+            console.warn("Erreur d'injection ID3 de la pochette : ", err);
+            return blob;
+        }
+    }
+
+    // Convertit tous les chapitres qui ne sont pas encore faits, puis affiche le bilan
+    async function convertirChapitres() {
+        const conversion = conversionEnCours = { annulee: false };
+        const livre = currentBookData;
+        const { voice, rate, pitch, transition } = reglagesConversion;
+        const totalChapters = livre.chapters.length;
+        const compterMots = (i) => livre.chapters[i].text.split(/\s+/).filter(Boolean).length;
+        const aFaire = Bilan.faireBilan(etatsChapitres).manquants;
+        isConverting = true;
+
+        ouvrirSuivi('prog_title', 'cancel_btn', true);
+        etatsChapitres.forEach((etat, i) => marquerChapitre(i, etat === 'erreur' ? 'attente' : etat));
+
+        const totalWordsOverall = aFaire.reduce((sum, i) => sum + compterMots(i), 0);
+        let processedWordsOverall = 0;
+        elements.metricWords.textContent = `0 / ${totalWordsOverall.toLocaleString('fr-FR')}`;
+        elements.metricEta.textContent = '--:--';
+
+        let echecVoix = null;
+        if (isGitHubPages) {
+            // La voix se charge une fois pour toutes : sans elle, inutile d'essayer chaque chapitre
+            elements.progressStatusText.textContent = window.t('voix_preparation');
+            try {
+                await ttsClient.preparer(voice, (recu, total) => {
+                    elements.progressStatusText.textContent = texteTelechargement(recu, total);
+                    majProgression(Math.round((recu / total) * 100));
+                });
+            } catch (err) {
+                echecVoix = window.t('voix_err_chargement', { err: err.message });
+            }
+            if (conversion.annulee) return;
+            majProgression(0);
+        }
+
+        const startTime = Date.now();
+        const maxThreads = isGitHubPages ? VoixPageClient.calculsSimultanes() : (parseInt(elements.selectThreads.value) || 5);
+        let suivant = 0;
+
+        const creerChapitre = async (i) => {
+            const chapter = livre.chapters[i];
+            const chapWords = compterMots(i);
+            let audioBlob = await ttsClient.synthesize(chapter.text, { voice, rate, pitch, transition });
+
+            // La voix calculée dans la page ajoute elle-même la transition, dans le même MP3
+            if (!isGitHubPages && transition !== 'none') {
+                const silenceBytes = Uint8Array.from(atob(SILENCE_MP3_B64), c => c.charCodeAt(0));
+                const silenceBlob = new Blob([silenceBytes], { type: 'audio/mp3' });
+                if (transition === 'silence') {
+                    audioBlob = new Blob([audioBlob, silenceBlob], { type: 'audio/mp3' });
+                } else if (transition.startsWith('chime')) {
+                    try {
+                        const res = await fetch(`assets/sounds/${transition}.mp3`);
+                        // On ajoute 1.5s de silence AVANT la clochette
+                        if (res.ok) audioBlob = new Blob([audioBlob, silenceBlob, await res.blob()], { type: 'audio/mp3' });
+                    } catch (e) {
+                        console.error("Failed to load chime", e);
+                    }
+                }
+            }
+
+            const rawAudioBlob = audioBlob;
+            audioBlob = await tagAudioBlob(
+                audioBlob,
+                chapter.title,
+                elements.metaAuthor.value || 'Inconnu',
+                elements.metaTitle.value || 'Audiobook',
+                `${i + 1}/${totalChapters}`,
+                livre.coverUrl
+            );
+            if (conversion.annulee) return;
+
+            const safeTitle = chapter.title.replace(/[^\p{L}\p{N}\s-]/gu, "").trim();
+            const filename = `${(i + 1).toString().padStart(3, '0')}_${safeTitle || window.t('chapter_default')}.mp3`;
+            generatedAudioFiles = Bilan.rangerChapitre(generatedAudioFiles,
+                { filename, title: chapter.title, blob: audioBlob, rawBlob: rawAudioBlob, index: i });
+            etatsChapitres[i] = 'fait';
+            saveProjectToServer();
+            processedWordsOverall += chapWords;
+
+            const elapsedSec = (Date.now() - startTime) / 1000;
+            const speed = processedWordsOverall / elapsedSec;
+            const etaSec = speed > 0 ? Math.round((totalWordsOverall - processedWordsOverall) / speed) : 0;
+            majProgression(Math.round((processedWordsOverall / totalWordsOverall) * 100));
+            elements.metricWords.textContent = `${processedWordsOverall.toLocaleString('fr-FR')} / ${totalWordsOverall.toLocaleString('fr-FR')}`;
+            elements.metricSpeed.textContent = `${Math.round(speed).toLocaleString('fr-FR')} ${window.t('metric_speed_val')}`;
+            const mins = Math.floor((etaSec % 3600) / 60);
+            elements.metricEta.textContent = etaSec >= 3600
+                ? `${Math.floor(etaSec / 3600)}h ${mins}m ${etaSec % 60}s` : `${mins}m ${etaSec % 60}s`;
+
+            marquerChapitre(i, 'fait');
+            bindPlayButton(i, audioBlob);
+            log(window.t('msg_chap_done', { i: i + 1, total: totalChapters, words: chapWords.toLocaleString('fr-FR') }), 'success');
+        };
 
         const workerTask = async () => {
-            while (currentIndex < totalChapters) {
-                if (cancelRequested) {
-                    log(window.t('msg_cancel_req'), 'warning');
-                    break;
-                }
-
-                const i = currentIndex++;
-                const chapter = currentBookData.chapters[i];
-                const chapWords = chapter.text.split(/\s+/).length;
-                
-                const funnyStatus = getRandomFunnyMessage();
-                let statusMsg = window.t('msg_chap_progress', { i: i + 1, total: totalChapters, funny: funnyStatus });
+            while (suivant < aFaire.length && !conversion.annulee) {
+                const i = aFaire[suivant++];
+                let statusMsg = window.t('msg_chap_progress', { i: i + 1, total: totalChapters, funny: getRandomFunnyMessage() });
                 if (voice.startsWith('kokoro_') && i === 0) {
                     statusMsg += " ⏳ (Initialisation IA Kokoro... Cela peut prendre plusieurs minutes au 1er lancement)";
                 }
-                document.getElementById('progressStatusText').textContent = statusMsg;
-                
-                // Maj UI Chapitre en cours
-                const row = document.getElementById(`chapter-row-${i}`);
-                const statIcon = document.getElementById(`chapter-status-${i}`);
-                if (row) row.style.border = '2px solid var(--accent-blue)';
-                if (statIcon) statIcon.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="color:var(--accent-blue)"></i>`;
-
+                elements.progressStatusText.textContent = statusMsg;
+                marquerChapitre(i, 'encours');
                 try {
-                    // MP3 de silence pur généré localement (environ 1.5 sec)
-                    const SILENCE_MP3_B64 = "//UQQAAAAAD/+xDEAAPAAAGkAAAAIAAANIAAAARMQU1FMy4xMDEgKGJldGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMQpg8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxFMDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDEfIPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMSmA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxM+DwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMSAoYmX/+xDE1gPAAAGkAAAAIAAANIAAAAR0YSAzKVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAxIChiZf/7EMTWA8AAAaQAAAAgAAA0gAAABHRhIDMpVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDEgKGJl//sQxNYDwAABpAAAACAAADSAAAAEdGEgMylVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/7EMTWA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sQxNYDwAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/+xDE1gPAAAGkAAAAIAAANIAAAARVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/7EMTWA8AAAaQAAAAgAAA0gAAABFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV";
-                    const silenceBytes = Uint8Array.from(atob(SILENCE_MP3_B64), c => c.charCodeAt(0));
-                    const silenceBlob = new Blob([silenceBytes], { type: 'audio/mp3' });
-                    
-                    let audioBlob = await ttsClient.synthesize(chapter.text, { voice, rate, pitch });
-                    
-                    const transitionType = document.getElementById('selectTransition').value;
-                    if (transitionType === 'silence') {
-                        audioBlob = new Blob([audioBlob, silenceBlob], { type: 'audio/mp3' });
-                    } else if (transitionType.startsWith('chime')) {
-                        try {
-                            const res = await fetch(`assets/sounds/${transitionType}.mp3`);
-                            if (res.ok) {
-                                const chimeBuf = await res.arrayBuffer();
-                                const chimeBlob = new Blob([chimeBuf], { type: 'audio/mp3' });
-                                // On ajoute 1.5s de silence AVANT la clochette
-                                audioBlob = new Blob([audioBlob, silenceBlob, chimeBlob], { type: 'audio/mp3' });
-                            }
-                        } catch (e) {
-                            console.error("Failed to load chime", e);
-                        }
-                    }
-                    
-                    const rawAudioBlob = audioBlob;
-                    
-                    audioBlob = await tagAudioBlob(
-                        audioBlob, 
-                        chapter.title, 
-                        elements.metaAuthor.value || 'Inconnu', 
-                        elements.metaTitle.value || 'Audiobook', 
-                        `${i + 1}/${totalChapters}`, 
-                        currentBookData.coverUrl
-                    );
-
-                    const safeTitle = chapter.title.replace(/[^a-zA-Z0-9àáâäãåąčćđéèêëėęėîïǐíìôöòóõøōǒùúûüųűÿýżźñçčšžÀÁÂÄÃÅĄĆČĐÉÈÊËĖĘÎÏÍÌÔÖÒÓÕØŌǑÙÚÛÜŲŰŸÝŻŹÑßÇŒÆ\s-]/g, "").trim();
-                    const chapFallback = (window.t && window.t('chapter_default')) ? window.t('chapter_default') : 'Chapitre';
-                    const filename = `${(i + 1).toString().padStart(3, '0')}_${safeTitle || chapFallback}.${currentFormat === 'm4b' ? 'm4b' : 'mp3'}`;
-
-                    generatedAudioFiles.push({ filename, title: chapter.title, blob: audioBlob, rawBlob: rawAudioBlob, index: i });
-                    saveProjectToServer();
-                    processedWordsOverall += chapWords;
-                    
-                    const elapsedSec = (Date.now() - startTime) / 1000;
-                    const speed = Math.round(processedWordsOverall / elapsedSec);
-                    const remainingWords = totalWordsOverall - processedWordsOverall;
-                    const etaSec = speed > 0 ? Math.round(remainingWords / speed) : 0;
-
-                    const percent = Math.round((processedWordsOverall / totalWordsOverall) * 100);
-                    elements.progressBarFill.style.width = `${percent}%`;
-                    elements.progressPercentText.textContent = `${percent}%`;
-                    const progressBar = document.getElementById('progressBar');
-                    if (progressBar) progressBar.setAttribute('aria-valuenow', String(percent));
-                    
-                    elements.metricWords.textContent = `${processedWordsOverall.toLocaleString('fr-FR')} / ${totalWordsOverall.toLocaleString('fr-FR')}`;
-                    elements.metricSpeed.textContent = `${speed.toLocaleString('fr-FR')} ${window.t('metric_speed_val')}`;
-                    
-                    let etaText = '';
-                    if (etaSec >= 3600) {
-                        const hours = Math.floor(etaSec / 3600);
-                        const mins = Math.floor((etaSec % 3600) / 60);
-                        const secs = etaSec % 60;
-                        etaText = `${hours}h ${mins}m ${secs}s`;
-                    } else {
-                        etaText = `${Math.floor(etaSec / 60)}m ${etaSec % 60}s`;
-                    }
-                    elements.metricEta.textContent = etaText;
-
-                    // Maj UI Chapitre terminé
-                    if (row) row.style.border = '2px solid var(--accent-mint)';
-                    if (statIcon) statIcon.innerHTML = `<i class="fa-solid fa-check" style="color:var(--text-main)"></i>`;
-                    const badge = document.getElementById(`chapter-badge-${i}`);
-                    if (badge) badge.style.backgroundColor = 'var(--accent-mint)';
-                    
-                    bindPlayButton(i, audioBlob);
-                    
-                    log(window.t('msg_chap_done', { i: i + 1, total: totalChapters, words: chapWords.toLocaleString('fr-FR'), fallback: `✅ Chapitre ${i + 1}/${totalChapters} converti (${chapWords.toLocaleString('fr-FR')} mots)` }), 'success');
-
+                    if (echecVoix) throw new Error(echecVoix);
+                    await creerChapitre(i);
                 } catch (err) {
+                    if (conversion.annulee) return;
+                    etatsChapitres[i] = 'erreur';
+                    erreursChapitres[i] = err.message;
                     log(window.t('msg_chap_err', { i: i + 1, err: err.message }), 'error');
-                    // Maj UI Chapitre erreur
-                    if (row) row.style.border = '2px solid var(--accent-pink)';
-                    if (statIcon) statIcon.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="color:var(--accent-pink)"></i>`;
+                    marquerChapitre(i, 'erreur');
                 }
             }
         };
 
-        const workers = Array.from({ length: maxThreads }, () => workerTask());
-        await Promise.all(workers);
-
-        // Trier le tableau final pour garantir l'ordre chronologique des chapitres
-        generatedAudioFiles.sort((a, b) => a.index - b.index);
-
+        await Promise.all(Array.from({ length: maxThreads }, () => workerTask()));
+        if (conversion.annulee) return;
         isConverting = false;
+        if (isGitHubPages) ttsClient.arreter();  // libère la mémoire ; la voix reste gardée sur l'appareil
 
-        if (!cancelRequested && generatedAudioFiles.length > 0) {
-            log(window.t('msg_synth_success'), 'success');
-            elements.progressCard.classList.add('hidden');
-            elements.bookDetailsCard.classList.add('hidden');
-            document.getElementById('actionButtonsRow').classList.remove('hidden');
-            elements.finishedCard.classList.remove('hidden');
+        elements.progressCard.classList.add('hidden');
+        elements.bookDetailsCard.classList.add('hidden');
+        document.getElementById('actionButtonsRow').classList.remove('hidden');
+        elements.finishedCard.classList.remove('hidden');
+        afficherBilan();
+        const { etat } = Bilan.faireBilan(etatsChapitres);
+        log(elements.finTitle.textContent, etat === 'complet' ? 'success' : 'error');
+        elements.finTitle.focus();
+    }
 
-            elements.btnDownloadAudiobook.innerHTML = `<i class="fa-solid fa-file-audio"></i> ${window.t('save_audio_btn')} (<span id="lblDownloadFormat">${currentFormat === 'm4b' ? '.m4b' : '.zip'}</span>)`;
-            
-            if (currentFormat === 'm4b' && elements.btnDownloadMp3Zip) {
-                elements.btnDownloadMp3Zip.classList.remove('hidden');
-            } else if (elements.btnDownloadMp3Zip) {
-                elements.btnDownloadMp3Zip.classList.add('hidden');
+    // Écran de fin : complet, incomplet (avec les chapitres manquants) ou échec
+    function afficherBilan() {
+        if (!currentBookData || !etatsChapitres.length) return;
+        const bilan = Bilan.faireBilan(etatsChapitres);
+        const nommer = (i) => `${i + 1}. ${currentBookData.chapters[i].title}`;
+        const compte = { n: bilan.obtenus, total: bilan.attendus };
+
+        elements.finIcon.textContent = { complet: '🎉', incomplet: '⚠️', echec: '❌' }[bilan.etat];
+        elements.finTitle.textContent = window.t({ complet: 'fin_title', incomplet: 'bilan_incomplet_title', echec: 'bilan_echec_title' }[bilan.etat]);
+        elements.finDesc.textContent = window.t({ complet: 'bilan_complet', incomplet: 'bilan_incomplet', echec: 'bilan_echec' }[bilan.etat], compte);
+
+        elements.finManquants.innerHTML = '';
+        const ligne = (texte) => {
+            const li = document.createElement('li');
+            li.textContent = texte;
+            elements.finManquants.appendChild(li);
+        };
+        bilan.manquants.slice(0, 15).forEach(i => ligne(`${nommer(i)}${erreursChapitres[i] ? ` — ${erreursChapitres[i]}` : ''}`));
+        if (bilan.manquants.length > 15) ligne(window.t('bilan_autres', { n: bilan.manquants.length - 15 }));
+        elements.finManquants.classList.toggle('hidden', bilan.manquants.length === 0);
+
+        elements.finVides.textContent = bilan.vides.length ? window.t('bilan_vides', { liste: bilan.vides.map(nommer).join(', ') }) : '';
+        elements.btnRelancer.classList.toggle('hidden', bilan.manquants.length === 0);
+        document.getElementById('lblRelancer').textContent = window.t('relancer_btn', { n: bilan.manquants.length });
+
+        elements.btnDownloadAudiobook.classList.toggle('hidden', bilan.etat === 'echec');
+        elements.btnDownloadMp3Zip.classList.toggle('hidden', bilan.etat === 'echec' || currentFormat !== 'm4b');
+        elements.btnDownloadAudiobook.innerHTML = libelleTelechargement();
+    }
+
+    const estIncomplet = () => Bilan.faireBilan(etatsChapitres).etat !== 'complet';
+    const libelleTelechargement = () => `<i class="fa-solid fa-file-audio"></i> <span>${window.t(estIncomplet() ? 'save_partiel_btn' : 'save_audio_btn')}</span> (<span id="lblDownloadFormat">${currentFormat === 'm4b' ? '.m4b' : '.zip'}</span>)`;
+    // Un fichier incomplet le dit dans son nom
+    const suffixeFichier = () => estIncomplet() ? ` (${window.t('suffixe_incomplet')})` : '';
+
+    // Lecture à voix haute à partir d'un chapitre, avec les voix du navigateur : aucun fichier n'est créé
+    async function lireLivre(depuis) {
+        if (isConverting || !currentBookData) return;
+        const lecture = conversionEnCours = { annulee: false, lecture: true };
+        const { chapters } = currentBookData;
+        const options = {
+            voice: elements.selectVoice.value,
+            langue: elements.selectLanguage.value,
+            rate: parseInt(elements.rangeRate.value),
+            pitch: parseInt(elements.rangePitch.value)
+        };
+        isConverting = true;
+        ouvrirSuivi('lecture_title', 'lecture_arret', false);
+        let message = window.t('lecture_finie');
+        let erreur = false;
+        try {
+            for (let i = depuis; i < chapters.length; i++) {
+                elements.progressStatusText.textContent = window.t('lecture_chapitre', { i: i + 1, total: chapters.length, titre: chapters[i].title });
+                majProgression(Math.round((i / chapters.length) * 100));
+                chapters.forEach((_, n) => marquerChapitre(n, n === i ? 'encours' : 'attente'));
+                await lecteur.lire(chapters[i].text, options);
+                if (lecture.annulee) return;
             }
+        } catch (err) {
+            if (lecture.annulee) return;
+            if (err.name !== 'AbortError') {
+                message = window.t('lecture_err', { err: err.message });
+                erreur = true;
+            } else message = null;
         }
-    });
+        fermerLecture();
+        if (message) showToast(escapeHtml(message), erreur);
+    }
+
+    function fermerLecture() {
+        isConverting = false;
+        elements.progressCard.classList.add('hidden');
+        document.getElementById('actionButtonsRow').classList.remove('hidden');
+        currentBookData?.chapters.forEach((_, i) => marquerChapitre(i, 'attente'));
+    }
 
     elements.btnCancelConversion.addEventListener('click', () => {
-        if (confirm("Voulez-vous vraiment annuler la conversion ?")) {
-            cancelRequested = true;
+        if (conversionEnCours?.lecture) {
+            conversionEnCours.annulee = true;
+            lecteur.arreter();
+            fermerLecture();
+        } else if (confirm("Voulez-vous vraiment annuler la conversion ?")) {
             resetToDropzone();
         }
     });
@@ -886,8 +1183,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const zip = new JSZip();
         const folder = zip.folder(elements.metaTitle.value || "Audiobook");
         generatedAudioFiles.forEach(item => {
-            const filenameMp3 = item.filename.replace('.m4b', '.mp3');
-            folder.file(filenameMp3, item.blob);
+            folder.file(item.filename, item.blob);
         });
 
         const zipBlob = await zip.generateAsync({ type: "blob" });
@@ -895,7 +1191,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const a = document.createElement('a');
         a.href = downloadUrl;
-        a.download = `${elements.metaTitle.value || 'Audiobook'}_MP3s.zip`;
+        a.download = `${elements.metaTitle.value || 'Audiobook'}_MP3s${suffixeFichier()}.zip`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
@@ -912,15 +1208,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const author = elements.metaAuthor.value || window.t('unknown_author') || 'Auteur inconnu';
                 const title = elements.metaTitle.value || window.t('unknown_title') || 'Audiobook';
                 
-                let useServerMerge = false;
-                try {
-                    const res = await fetch(`${LOCAL_API}/api/ping`, { method: 'GET' }).catch(() => null);
-                    if (res && res.ok) useServerMerge = true;
-                } catch(e) {}
-
+                // Seul le serveur local sait assembler un vrai M4B, avec FFmpeg
+                const serveur = await fetch(`${LOCAL_API}/api/ping`).then(r => r.ok ? r.json() : null).catch(() => null);
                 let downloadUrl = null;
 
-                if (useServerMerge) {
+                if (serveur && serveur.ffmpeg !== false) {
                     elements.btnDownloadAudiobook.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Création M4B Studio (FFmpeg)... 🎁`;
                     const formData = new FormData();
                     formData.append('title', title);
@@ -936,9 +1228,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                     
                     if (currentBookData.coverUrl) {
-                        const coverResp = await fetch(currentBookData.coverUrl);
-                        const coverBlob = await coverResp.blob();
-                        formData.append('cover', coverBlob, 'cover.jpg');
+                        const coverBlob = await fetch(currentBookData.coverUrl).then(r => r.blob()).catch(() => null);
+                        if (coverBlob) formData.append('cover', coverBlob, 'cover.jpg');
                     }
                     generatedAudioFiles.forEach((item, i) => {
                         formData.append('chapters', item.rawBlob || item.blob, `chap_${i}.mp3`);
@@ -951,47 +1242,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                     });
                     if (!mergeRes.ok) {
                         log("❌ Erreur de fusion M4B sur le serveur.", 'error');
-                        throw new Error("Erreur du serveur lors de la fusion M4B");
+                        const detail = await mergeRes.json().then(d => d.detail).catch(() => null);
+                        throw new Error(detail || "Erreur du serveur lors de la fusion M4B");
                     }
                     const m4bBlob = await mergeRes.blob();
                     downloadUrl = URL.createObjectURL(m4bBlob);
                     log("✅ Livre M4B généré avec succès ! Le téléchargement démarre.", 'success');
                 } else {
-                    // Fallback Web : Tag ID3 Global + Raw MP3s
-                    let globalId3Buffer = new ArrayBuffer(0);
-                    await FileParser.loadLibrary('id3').catch(() => null);
-                    if (typeof ID3Writer !== 'undefined') {
-                        try {
-                            const writer = new ID3Writer(new ArrayBuffer(0));
-                            writer.setFrame('TIT2', title)
-                                  .setFrame('TPE1', [author])
-                                  .setFrame('TALB', title);
-                            if (currentBookData.coverUrl) {
-                                const coverResp = await fetch(currentBookData.coverUrl);
-                                const coverBuffer = await coverResp.arrayBuffer();
-                                writer.setFrame('APIC', {
-                                    type: 3,
-                                    data: coverBuffer,
-                                    description: 'Cover',
-                                    useUnicodeEncoding: false
-                                });
-                            }
-                            writer.addTag();
-                            globalId3Buffer = writer.arrayBuffer;
-                        } catch(e) {
-                            console.warn("Global ID3 tag failed", e);
-                        }
-                    }
-                    
-                    const id3Blob = new Blob([globalId3Buffer], { type: "audio/mp3" });
-                    const allRawBlobs = generatedAudioFiles.map(item => item.rawBlob || item.blob);
-                    const mergedM4bBlob = new Blob([id3Blob, ...allRawBlobs], { type: "audio/m4b" });
-                    downloadUrl = URL.createObjectURL(mergedM4bBlob);
+                    alert(window.t('m4b_indisponible'));
+                    return;
                 }
 
                 const a = document.createElement('a');
                 a.href = downloadUrl;
-                a.download = `${author} - ${title}.m4b`;
+                a.download = `${author} - ${title}${suffixeFichier()}.m4b`;
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
@@ -1004,7 +1268,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             alert(`Erreur d'exportation : ${err.message}`);
         } finally {
             elements.btnDownloadAudiobook.disabled = false;
-            elements.btnDownloadAudiobook.innerHTML = `<i class="fa-solid fa-file-audio"></i> <span data-i18n="save_audio_btn">${window.t ? window.t('save_audio_btn') : "Sauvegarder l'Audiobook"}</span> (<span id="lblDownloadFormat">${currentFormat === 'm4b' ? '.m4b' : '.zip'}</span>)`;
+            elements.btnDownloadAudiobook.innerHTML = libelleTelechargement();
         }
     });
 
@@ -1080,6 +1344,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             elements.coverPreview.classList.add('hidden');
             elements.coverPlaceholderIcon.classList.remove('hidden');
             if (elements.btnCropCover) elements.btnCropCover.classList.add('hidden');
+            if (currentBookData) currentBookData.coverUrl = null;  // illisible : ne pas la joindre aux fichiers audio
         });
     }
 
@@ -1115,7 +1380,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         const playBtn = document.getElementById(`chapter-play-${idx}`);
         if (!playBtn) return;
         
-        playBtn.style.display = 'inline-flex';
+        const titreEcoute = window.t('play_chapter_title');
+        playBtn.style.display = '';
+        playBtn.title = titreEcoute;
+        playBtn.setAttribute('aria-label', `${titreEcoute} : ${idx + 1}. ${currentBookData.chapters[idx].title}`);
         playBtn.onclick = () => {
             const timeSpan = document.getElementById(`chapter-play-time-${idx}`);
             const playIcon = document.getElementById(`chapter-play-icon-${idx}`);
@@ -1132,12 +1400,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const prevIdx = window.currentPlayingIndex;
                     const prevIcon = document.getElementById(`chapter-play-icon-${prevIdx}`);
                     const prevTime = document.getElementById(`chapter-play-time-${prevIdx}`);
-                    if (prevIcon) prevIcon.innerHTML = '<i class="fa-solid fa-circle-play fa-xl" style="color:var(--accent-mint)"></i>';
+                    if (prevIcon) prevIcon.innerHTML = '<i class="fa-solid fa-circle-play fa-xl" aria-hidden="true"></i>';
                     if (prevTime) {
                         prevTime.style.display = 'none';
                         prevTime.textContent = '';
                     }
                 }
+                document.getElementById(`chapter-play-${window.currentPlayingIndex}`)?.setAttribute('aria-pressed', 'false');
                 if (window.currentPlayingIndex === idx) {
                     window.currentPlayingAudio = null;
                     window.currentPlayingIndex = null;
@@ -1150,8 +1419,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             window.currentPlayingAudio = audio;
             window.currentPlayingIndex = idx;
             window.currentPlayingAudioBtn = playBtn;
+            playBtn.setAttribute('aria-pressed', 'true');
             
-            if (playIcon) playIcon.innerHTML = '<i class="fa-solid fa-circle-pause fa-xl" style="color:var(--accent-mint)"></i>';
+            if (playIcon) playIcon.innerHTML = '<i class="fa-solid fa-circle-pause fa-xl" aria-hidden="true"></i>';
             if (timeSpan) {
                 timeSpan.style.display = 'inline';
                 timeSpan.textContent = '00:00 / --:--';
@@ -1168,7 +1438,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             };
             audio.onended = () => {
-                if (playIcon) playIcon.innerHTML = '<i class="fa-solid fa-circle-play fa-xl" style="color:var(--accent-mint)"></i>';
+                playBtn.setAttribute('aria-pressed', 'false');
+                if (playIcon) playIcon.innerHTML = '<i class="fa-solid fa-circle-play fa-xl" aria-hidden="true"></i>';
                 if (timeSpan) {
                     timeSpan.style.display = 'none';
                     timeSpan.textContent = '';
@@ -1255,8 +1526,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <button class="pill-btn green btn-load-proj" data-id="${escapeHtml(p.id)}" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;">
                             <i class="fa-solid fa-folder-open"></i> ${window.t('history_load')}
                         </button>
-                        <button class="pill-btn red btn-delete-proj" data-id="${escapeHtml(p.id)}" style="padding: 0.4rem 0.6rem; font-size: 0.8rem;">
-                            <i class="fa-solid fa-trash"></i>
+                        <button class="pill-btn red btn-delete-proj" data-id="${escapeHtml(p.id)}" aria-label="${escapeHtml(`${window.t('history_delete')} : ${p.title}`)}" style="padding: 0.4rem 0.6rem; font-size: 0.8rem;">
+                            <i class="fa-solid fa-trash" aria-hidden="true"></i>
                         </button>
                     </div>
                 `;
@@ -1295,11 +1566,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     async function loadProject(id) {
+        if (isConverting && !confirm("Voulez-vous vraiment annuler la conversion ?")) return;
         try {
             const res = await fetch(`/api/projects/${id}`);
             if (!res.ok) throw new Error("Failed to fetch project");
             const data = await res.json();
-            
+
+            // Arrête la conversion en cours : ses chapitres ne doivent pas se mêler à ce projet
+            resetToDropzone();
             currentProjectId = data.id;
             currentBookData = {
                 title: data.title,
@@ -1322,13 +1596,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 elements.selectLanguage.value = matchedLang.split('-')[0];
                 elements.selectLanguage.dispatchEvent(new Event('change'));
                 elements.selectVoice.value = data.settings.voice;
+                afficherModeVoix();
             }
             
             // Populate meta details card
             elements.metaTitle.value = currentBookData.title;
             elements.metaAuthor.value = currentBookData.author;
             
-            const totalWords = currentBookData.chapters.reduce((sum, ch) => sum + ch.text.split(/\s+/).length, 0);
+            const totalWords = currentBookData.chapters.reduce((sum, ch) => sum + ch.text.split(/\s+/).filter(Boolean).length, 0);
             elements.statChapters.textContent = currentBookData.chapters.length;
             elements.statWords.textContent = totalWords.toLocaleString('fr-FR');
             const totalMinutes = Math.round(totalWords / 150);
@@ -1347,36 +1622,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             
             // Build chapters list UI and restore completed chapters
-            elements.chaptersList.innerHTML = '';
-            generatedAudioFiles = [];
-            
             const generatedSet = new Set(data.generatedChapters || []);
-            
+            generatedAudioFiles = [];
+            etatsChapitres = [];
+            afficherChapitres(generatedSet);
+            afficherPagesEcartees();
+            const livreCharge = currentBookData;
+
             currentBookData.chapters.forEach((ch, idx) => {
-                const item = document.createElement('div');
-                item.className = 'chapter-row';
-                item.id = `chapter-row-${idx}`;
-                const wordCount = ch.text.split(/\s+/).length;
-                const isGenerated = generatedSet.has(idx);
-                
-                item.innerHTML = `
-                    <span><strong>${idx + 1}.</strong> ${escapeHtml(ch.title)}</span>
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <span id="chapter-play-${idx}" style="${isGenerated ? 'display:inline-flex;' : 'display:none;'} align-items:center; gap:6px; cursor:pointer;" title="${window.t('play_chapter_title')}">
-                            <span id="chapter-play-icon-${idx}"><i class="fa-solid fa-circle-play fa-xl" style="color:var(--accent-mint)"></i></span>
-                            <span id="chapter-play-time-${idx}" style="font-size:0.75rem; color:var(--text-muted); font-family:monospace; display:none;"></span>
-                        </span>
-                        <span id="chapter-badge-${idx}" class="pill-badge" style="font-size:0.75rem; transition: background-color 0.3s; ${isGenerated ? 'background-color: var(--accent-mint);' : ''}">
-                            <span id="chapter-status-${idx}">
-                                ${isGenerated ? '<i class="fa-solid fa-circle-check" style="color:var(--text-main)"></i>' : '<i class="fa-solid fa-clock" style="color:var(--text-muted)"></i>'}
-                            </span> 
-                            &nbsp;${wordCount.toLocaleString('fr-FR')} ${window.t('stat_words')}
-                        </span>
-                    </div>
-                `;
-                elements.chaptersList.appendChild(item);
-                
-                if (isGenerated) {
+                if (generatedSet.has(idx)) {
                     // Fetch completed chapter blob in background
                     (async () => {
                         try {
@@ -1394,7 +1648,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                             });
                             if (response.ok) {
                                 const audioBlob = await response.blob();
-                                generatedAudioFiles.push({
+                                // Entre-temps, une conversion a pu commencer ou le livre changer
+                                if (currentBookData !== livreCharge || etatsChapitres.length) return;
+                                generatedAudioFiles = Bilan.rangerChapitre(generatedAudioFiles, {
                                     filename: filename,
                                     title: ch.title,
                                     blob: audioBlob,

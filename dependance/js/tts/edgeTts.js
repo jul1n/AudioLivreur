@@ -1,5 +1,5 @@
 /**
- * Studio Synth├¿se Vocale 100% Serveur Microsoft Bing Edge Neural - Local Desktop Version
+ * Studio Synthèse Vocale 100% Serveur Microsoft Bing Edge Neural - Local Desktop Version
  * - Proxy backend Python FastAPI au lieu du WebSocket direct
  */
 
@@ -1234,11 +1234,11 @@ class EdgeTtsClient {
                     return;
                 }
             } catch (err) {
-                console.warn("Essai " + attempt + " ├®chou├®:", err);
+                console.warn("Essai " + attempt + " échoué:", err);
                 await new Promise(r => setTimeout(r, 400));
             }
         }
-        throw new Error("Le serveur Python local semble ├®teint ou inaccessible.");
+        throw new Error("Le serveur Python local semble éteint ou inaccessible.");
     }
 
     async synthesize(text, options = {}, progressCallback = null) {
@@ -1263,7 +1263,7 @@ class EdgeTtsClient {
             if (blob && blob.size > 100) {
                 audioBlobs.push(blob);
             } else {
-                throw new Error("Erreur de t├®l├®chargement du chapitre depuis le serveur Python.");
+                throw new Error("Erreur de téléchargement du chapitre depuis le serveur Python.");
             }
         }
         return new Blob(audioBlobs, { type: "audio/mp3" });
@@ -1289,7 +1289,7 @@ class EdgeTtsClient {
             });
 
             if (!response.ok) {
-                throw new Error(`Serveur Python a renvoy├® l'erreur: ${response.status} ${response.statusText}`);
+                throw new Error(`Serveur Python a renvoyé l'erreur: ${response.status} ${response.statusText}`);
             }
 
             const blob = await response.blob();

@@ -4,19 +4,19 @@
 
 class FileParser {
     /**
-     * Bibliothèques externes chargées seulement quand un format en a besoin
-     * (JSZip pour l'EPUB et l'export ZIP, pdf.js pour le PDF, mammoth pour le DOCX).
-     * L'empreinte SRI garantit que le fichier reçu du CDN n'a pas été modifié.
+     * Bibliothèques chargées seulement quand un format en a besoin (JSZip pour l'EPUB et
+     * l'export ZIP, pdf.js pour le PDF, mammoth pour le DOCX). Elles sont livrées avec
+     * l'application : ouvrir un livre ne demande aucune connexion.
      */
     static LIBRARIES = {
-        jszip: { global: 'JSZip', src: 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', integrity: 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG' },
-        pdfjs: { global: 'pdfjsLib', src: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js', integrity: 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e' },
-        mammoth: { global: 'mammoth', src: 'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js', integrity: 'sha384-nFoSjZIoH3CCp8W639jJyQkuPHinJ2NHe7on1xvlUA7SuGfJAfvMldrsoAVm6ECz' },
-        // Fichiers du site, chargés seulement quand on s'en sert
+        jszip: { global: 'JSZip', src: 'js/vendor/jszip-3.10.1.min.js' },
+        pdfjs: { global: 'pdfjsLib', src: 'js/vendor/pdf-3.11.174.min.js' },
+        mammoth: { global: 'mammoth', src: 'js/vendor/mammoth-1.12.3.browser.min.js' },
         id3: { global: 'ID3Writer', src: 'js/vendor/browser-id3-writer-4.4.0.js' },
         cropper: { global: 'Cropper', src: 'js/cropper.min.js', css: 'css/cropper.min.css' },
-        edge: { global: 'EdgeTtsClient', src: 'js/tts/edgeTts.js?v=0.9.0' },
-        webspeech: { global: 'WebSpeechTtsClient', src: 'js/tts/webSpeechTts.js?v=0.9.0' }
+        edge: { global: 'EdgeTtsClient', src: 'js/tts/edgeTts.js?v=0.10.0' },
+        webspeech: { global: 'WebSpeechTtsClient', src: 'js/tts/webSpeechTts.js?v=0.10.0' },
+        voixpage: { global: 'VoixPageClient', src: 'js/tts/voixPage.js?v=0.10.0' }
     };
     static _loading = {};
 
@@ -34,15 +34,10 @@ class FileParser {
                 }
                 const script = document.createElement('script');
                 script.src = lib.src;
-                if (lib.integrity) {
-                    script.integrity = lib.integrity;
-                    script.crossOrigin = 'anonymous';
-                    script.referrerPolicy = 'no-referrer';
-                }
                 script.onload = () => resolve(window[lib.global]);
                 script.onerror = () => {
                     delete this._loading[name];
-                    reject(new Error(`Impossible de charger ${name} (connexion Internet nécessaire).`));
+                    reject(new Error(`Impossible de charger ${name} .`));
                 };
                 document.head.appendChild(script);
             });
@@ -83,6 +78,7 @@ class FileParser {
         let author = "Auteur Inconnu";
         let coverUrl = null;
         const chapters = [];
+        const ecartees = [];  // pages du livre qui ne donnent pas de chapitre, signalées à l'utilisateur
 
         // 1. Trouver le fichier OPF via container.xml
         let opfPath = null;
@@ -122,30 +118,42 @@ class FileParser {
                 const basePath = opfPath.includes("/") ? opfPath.substring(0, opfPath.lastIndexOf("/") + 1) : "";
 
                 let bestCoverHref = null;
+                let declaredCoverHref = null;
                 let fallbackImageHref = null;
+                const pages = new Map();  // id → chemin des pages, hors table des matières
+                const metaCover = doc.querySelector('meta[name="cover"]')?.getAttribute("content");
 
                 items.forEach(item => {
                     const mediaType = item.getAttribute("media-type") || "";
-                    const href = item.getAttribute("href");
-                    if (mediaType.includes("html") || mediaType.includes("xhtml")) {
-                        htmlFilesToRead.push(basePath + href);
+                    const href = this.resoudreChemin(basePath, item.getAttribute("href") || "");
+                    if (mediaType.includes("html")) {
+                        if (!/\bnav\b/.test(item.getAttribute("properties") || "")) pages.set(item.getAttribute("id"), href);
+                        return;
                     }
+                    if (!mediaType.startsWith("image/")) return;
                     // Chercher la couverture
                     const id = item.getAttribute("id") || "";
                     const properties = item.getAttribute("properties") || "";
                     const hrefLower = href.toLowerCase();
                     const idLower = id.toLowerCase();
                     
-                    if (properties.includes("cover-image") || idLower.includes("cover") || hrefLower.includes("cover")) {
-                        // Priority to explicit cover
-                        if (!bestCoverHref) bestCoverHref = basePath + href;
-                    } else if (mediaType.startsWith("image/") && !fallbackImageHref) {
+                    if (properties.includes("cover-image") || (metaCover && id === metaCover)) {
+                        // Couverture déclarée par le livre
+                        if (!declaredCoverHref) declaredCoverHref = href;
+                    } else if (idLower.includes("cover") || hrefLower.includes("cover")) {
+                        if (!bestCoverHref) bestCoverHref = href;
+                    } else if (!fallbackImageHref) {
                         // Fallback to first image found
-                        fallbackImageHref = basePath + href;
+                        fallbackImageHref = href;
                     }
                 });
 
-                const finalCoverHref = bestCoverHref || fallbackImageHref;
+                // L'ordre de lecture est donné par « spine » ; le manifest n'est pas toujours rangé
+                const ordre = [...doc.querySelectorAll("spine > itemref")]
+                    .map(ref => pages.get(ref.getAttribute("idref"))).filter(Boolean);
+                htmlFilesToRead.push(...new Set(ordre.length ? ordre : pages.values()));
+
+                const finalCoverHref = declaredCoverHref || bestCoverHref || fallbackImageHref;
                 if (finalCoverHref && !coverUrl) {
                     const imgFile = zip.file(finalCoverHref);
                     if (imgFile) {
@@ -171,7 +179,10 @@ class FileParser {
         for (let i = 0; i < htmlFilesToRead.length; i++) {
             const path = htmlFilesToRead[i];
             const htmlFile = zip.file(path);
-            if (!htmlFile) continue;
+            if (!htmlFile) {
+                ecartees.push(path.split("/").pop());
+                continue;
+            }
 
             const content = await htmlFile.async("text");
             // Ajout de sauts de ligne autour des balises de bloc pour éviter que les mots se collent (ex: TitreLe texte)
@@ -201,6 +212,8 @@ class FileParser {
                     title: chapTitle,
                     text: cleanText
                 });
+            } else {
+                ecartees.push(rawText.replace(/\s+/g, " ").substring(0, 40) || path.split("/").pop());
             }
         }
 
@@ -208,7 +221,19 @@ class FileParser {
             throw new Error("Aucun texte exploitable n'a pu être extrait de l'EPUB.");
         }
 
-        return { title, author, chapters, coverUrl };
+        return { title, author, chapters, coverUrl, ecartees };
+    }
+
+    /** Chemin d'une page dans l'archive : adresse décodée (« chapitre%201.xhtml ») et « ../ » résolus. */
+    static resoudreChemin(basePath, href) {
+        let chemin = href.split("#")[0];
+        try { chemin = decodeURIComponent(chemin); } catch { /* adresse déjà en clair */ }
+        const parties = [];
+        for (const partie of (basePath + chemin).split("/")) {
+            if (partie === "..") parties.pop();
+            else if (partie && partie !== ".") parties.push(partie);
+        }
+        return parties.join("/");
     }
 
     /**
@@ -217,10 +242,10 @@ class FileParser {
     static async parsePdf(file) {
         await this.loadLibrary('pdfjs');
 
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'js/vendor/pdf.worker-3.11.174.min.js';
 
         const arrayBuffer = await file.arrayBuffer();
-        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer, isEvalSupported: false }).promise;
 
         let fullText = "";
         for (let i = 1; i <= pdf.numPages; i++) {
@@ -239,6 +264,7 @@ class FileParser {
             title: title,
             author: "Auteur PDF",
             chapters: chapters,
+            ecartees: chapters.ecartees,
             coverUrl: null
         };
     }
@@ -259,6 +285,7 @@ class FileParser {
             title: title,
             author: "Document Word",
             chapters: chapters,
+            ecartees: chapters.ecartees,
             coverUrl: null
         };
     }
@@ -275,6 +302,7 @@ class FileParser {
             title: title,
             author: "Fichier Texte",
             chapters: chapters,
+            ecartees: chapters.ecartees,
             coverUrl: null
         };
     }
@@ -284,6 +312,7 @@ class FileParser {
      */
     static splitTextIntoChapters(fullText, defaultTitle) {
         const chapters = [];
+        const ecartees = [];
         // Chercher des séparateurs de chapitres classiques (ex: Chapitre 1, Chapter 1, etc.)
         const parts = fullText.split(/(?=\n(?:Chapitre|Chapter|PARTIE|SECTION)\s+\d+)/i);
 
@@ -296,13 +325,17 @@ class FileParser {
                         title: firstLine.length > 3 ? firstLine : `Partie ${idx + 1}`,
                         text: FileParser.sanitizeText(text)
                     });
+                } else if (text) {
+                    ecartees.push(text.replace(/\s+/g, " ").substring(0, 40));
                 }
             });
         }
 
         // Si aucun séparateur explicite n'a été trouvé, découper par blocs de 4000 mots (~15-20 min de lecture)
         if (chapters.length === 0) {
-            const words = fullText.split(/\s+/);
+            ecartees.length = 0;
+            const words = fullText.split(/\s+/).filter(Boolean);
+            if (words.length === 0) throw new Error(window.t("msg_book_empty"));
             const wordsPerChunk = 3500;
             for (let i = 0; i < words.length; i += wordsPerChunk) {
                 const chunkWords = words.slice(i, i + wordsPerChunk);
@@ -315,6 +348,7 @@ class FileParser {
             }
         }
 
+        chapters.ecartees = ecartees;
         return chapters;
     }
 
