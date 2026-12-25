@@ -41,7 +41,8 @@ export function creerScene(hote, { calme, phrase, fichiers, allure, surMot, surM
     m.frustumCulled = false; m.userData = { l: t.l, vif, texte }; colorer(m);
     return m;
   }
-  function colorer(m) { for (let i = 0; i < COUCHES; i++) m.setColorAt(i, i ? teintes.encre : m.userData.vif ? teintes.vif : teintes.aplat); m.instanceColor.needsUpdate = true; }
+  const flanc = new THREE.Color();
+  function colorer(m) { flanc.copy(teintes.aplat).multiplyScalar(0.62); for (let i = 0; i < COUCHES; i++) m.setColorAt(i, m.userData.vif ? (i ? teintes.encre : teintes.vif) : i ? flanc : teintes.encre); m.instanceColor.needsUpdate = true; }
 
   /* ---- La mer : le texte du roman, à perte de vue ---- */
   const mer = new THREE.Group(); monde.add(mer);
@@ -54,7 +55,7 @@ export function creerScene(hote, { calme, phrase, fichiers, allure, surMot, surM
       void main() {
         vec2 uv = vec2(vP.x / uTaille.x + 0.5, 1.0 - (vP.y - uDecal) / uTaille.y);
         float dedans = step(0.0, uv.x) * step(uv.x, 1.0), encre = texture2D(uTexte, uv).r * dedans, lu = texture2D(uLu, uv).r * dedans;
-        float loin = smoothstep(-6.0, -19.0, vP.y), bande = floor((vH + 0.55) * 7.0) / 7.0 - 0.5;            // aplats, comme une sérigraphie
+        float loin = smoothstep(-3.5, -12.0, vP.y), bande = floor((vH + 0.55) * 7.0) / 7.0 - 0.5;            // aplats, comme une sérigraphie
         vec3 c = uFond + (uNuit > 0.5 ? 0.05 : 0.17) * vec3(bande) * (1.0 - loin);
         c = mix(c, uNuit > 0.5 ? uEncre * 0.32 : vec3(1.0), lu * 0.85);
         c = mix(c, uEncre, encre * (1.0 - loin));
@@ -106,7 +107,7 @@ export function creerScene(hote, { calme, phrase, fichiers, allure, surMot, surM
   const gravure = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, uniforms: { uImage: { value: null }, uFond: uni.uFond, uEncre: uni.uEncre, uNuit: uni.uNuit },
     vertexShader: "varying vec2 vUv; void main() { vUv = uv; vec3 p = position; p.z += 0.05 * sin(uv.y * 3.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }",
     fragmentShader: `uniform sampler2D uImage; uniform vec3 uFond, uEncre; uniform float uNuit; varying vec2 vUv;
-      void main() { float l = texture2D(uImage, vUv).r; gl_FragColor = uNuit > 0.5 ? vec4(mix(vec3(0.004), uEncre, l), 1.0) : vec4(uEncre, 1.0 - l);
+      void main() { float l = texture2D(uImage, vUv).r; gl_FragColor = uNuit > 0.5 ? vec4(mix(vec3(0.004), uEncre, l), 1.0) : vec4(mix(uEncre, uFond, l), 0.95);
       #include <colorspace_fragment>
       }` }));
   gravure.visible = false; mer.add(gravure);
@@ -212,8 +213,9 @@ export function creerScene(hote, { calme, phrase, fichiers, allure, surMot, surM
     const autre = plaque.suite !== plaque.nom, prete = !plaque.suite || images.has(plaque.suite); vers(plaque, "k", autre && prete ? 0 : plaque.nom ? 1 : 0, autre ? 9 : 3.2);
     if (autre && prete && plaque.k < 0.03) { plaque.nom = plaque.suite; const t = images.get(plaque.nom); if (t) { gravure.material.uniforms.uImage.value = t; plaque.ratio = t.image.height / t.image.width; } encore(); }
     gravure.visible = !!plaque.nom && plaque.k > 0.01;
-    const demi = Math.tan((FOV * Math.PI) / 360) * 14.6, l = serre ? demi * camera.aspect * 1.02 : Math.min(demi * camera.aspect * 0.56, demi * 0.92), h = l * plaque.ratio;
-    gravure.scale.set(l, h, 1); gravure.position.set(demi * camera.aspect * (serre ? 0.42 : 0.965) - l / 2 + (serre ? l * 0.05 : 0), (serre ? 0.05 : 0.02) * h + h * 0.36 - (1 - plaque.k) * h * 1.05 + Math.sin(temps * 0.8) * 0.05, -5); gravure.rotation.set(-0.05, -0.1 + Math.sin(temps * 0.5) * 0.02, Math.sin(temps * 0.6) * 0.012);
+const { p, c } = poses.mer, z = serre ? 0.2 : 0.5, t = Math.tan((FOV * Math.PI) / 360), pente = Math.atan((p.y - c.y) / p.z), haute = p.y + Math.tan(Math.atan((serre ? 0.3 : 0.8) * t) - pente) * (p.z - z);
+    const h = haute + 0.2, l = h / plaque.ratio, droite = t * camera.aspect * ((p.z - z) * Math.cos(pente) + (p.y - haute / 2) * Math.sin(pente)) * 0.93;
+    gravure.scale.set(l, h, 1); gravure.position.set(droite - l / 2, haute - h / 2 - (1 - plaque.k) * h * 1.15 + Math.sin(temps * 0.8) * 0.05, z); gravure.rotation.set(-0.05, -0.1 + Math.sin(temps * 0.5) * 0.02, Math.sin(temps * 0.6) * 0.012);
     for (let i = montres.length - 1; i >= 0; i--) {
       const o = montres[i], { l: lm } = o.m.userData; o.vie += dt;
       if (o.attente > 0) { o.attente -= dt; encore(); }
@@ -259,7 +261,7 @@ export function creerScene(hote, { calme, phrase, fichiers, allure, surMot, surM
     empiler();
     const q = lisse.q, proche = amorti(part(q, 0.02, 0.12)) * (1 - amorti(part(q, 0.88, 0.98))), cur = part(q, 0.1, 0.9) * (blocs.length - 1), a = Math.floor(cur), yCur = entre(blocs[a].y, blocs[Math.min(a + 1, blocs.length - 1)].y, cur - a);
     const t = { tour }; vers(t, "tour", tourBut, 8); tour = t.tour;
-    const demi = Math.tan((FOV * Math.PI) / 360), dProche = serre ? 5.6 / (2 * demi * camera.aspect) + 3 : 11.5, dLoin = Math.max((haut * (serre ? 0.92 : 0.56)) / demi, 12), d = entre(dLoin, dProche, proche);
+    const demi = Math.tan((FOV * Math.PI) / 360), dProche = serre ? 5.6 / (2 * demi * camera.aspect) + 3 : 11.5, dLoin = Math.max((haut * (serre ? 0.95 : 0.6)) / demi, 12), d = entre(dLoin, dProche, proche);
     const y = entre(-haut / 2, yCur, proche);
     blocs.forEach((b, i) => {
       vers(b, "survol", survolBloc === i ? 1 : 0, 12);
@@ -267,7 +269,7 @@ export function creerScene(hote, { calme, phrase, fichiers, allure, surMot, surM
       b.g.position.set(0, b.y, tire * 1.25 + b.survol * 0.35); b.g.rotation.y = entre(ec * 0.085 + q * 2.6, borne(ec * 0.13, -1.5, 1.5), proche) + tour;
       b.m.scale.y = b.arete.scale.y = b.e; const n = Math.min(1, (b.e * 0.92) / 0.352); b.nom.scale.set(serre ? 1 : 1, n, 1);
     });
-    const dx = serre ? 0 : demi * camera.aspect * d * 0.36, dy = serre ? -demi * d * 0.34 : 0;
+    const dx = serre ? 0 : demi * camera.aspect * d * 0.36, dy = -demi * d * (serre ? 0.34 : entre(0.12, 0.04, proche));
     camera.position.set(-dx + souris.vx * 0.5, y + dy + d * 0.16 + souris.vy * 0.3, d); camera.lookAt(-dx, y + dy, 0);
   }
 

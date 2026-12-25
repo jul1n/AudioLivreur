@@ -49,6 +49,3 @@ export function chronologie({ phrases, mots }, vitesse) {
 
 /** L'application compte 150 mots par minute pour annoncer la durée d'un livre (js/app.js). */
 export const minutes = (mots, vitesse = 1) => mots / 150 / vitesse;
-
-/** Même règle de nom que l'application : numéro sur trois chiffres, titre sans ponctuation. */
-export const nomFichier = (i, titre) => `${String(i + 1).padStart(3, "0")}_${titre.replace(/[^\p{L}\p{N}\s-]/gu, "").trim()}.mp3`;

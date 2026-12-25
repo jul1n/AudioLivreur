@@ -39,17 +39,17 @@
     </header>
     <div class="annonce">
       <h1>Votre livre devient un livre audio.</h1>
-      <p>EPUB, PDF ou DOCX en entrée, MP3 en français à la sortie. Le calcul se fait dans votre navigateur : le livre n’est pas envoyé.</p>
+      <p><span>EPUB, PDF ou DOCX en entrée, MP3 en français à la sortie. Le calcul se fait dans votre navigateur : le livre n’est pas envoyé.</span></p>
     </div>
     <div class="page-imprimee">
-      <img src="gravures/poulpes.webp" width="600" height="888" alt="Gravure : un poulpe géant soulève un marin au-dessus du Nautilus">
+      <img src="gravures/poulpes.webp" width="600" height="888" alt="Gravure : un poulpe géant soulève un marin au-dessus du Nautilus">
       <p>C’était un calmar de dimensions colossales, ayant huit mètres de longueur. Il marchait à reculons avec une extrême vélocité dans la direction du Nautilus. Il regardait de ses énormes yeux fixes à teintes glauques.</p>
     </div>
     <div class="pupitre" id="pupitre" hidden>
       <button type="button" class="lire" id="lire">Écouter</button>
       <div class="passages" id="passages" role="group" aria-label="Passage du roman"></div>
       <label class="allure">Vitesse <output class="valeur">+0 %</output><input class="vitesse" type="range" min="-50" max="100" step="5" value="0"></label>
-      <label class="ecrire" id="ecrire" hidden>Votre texte devient la mer. Il reste dans ce navigateur.<textarea id="texte" rows="2" maxlength="300" spellcheck="false" autocomplete="off">Écrivez ici : chaque mot prend sa place dans la mer.</textarea></label>
+      <label class="ecrire" id="ecrire" hidden>Votre texte devient la mer. Il reste dans ce navigateur.<textarea id="texte" rows="2" maxlength="300" spellcheck="false" autocomplete="off">Écrivez ici : chaque mot prend sa place dans la mer.</textarea></label>
       <p class="etat" id="etat" role="status"></p>
     </div>
   </section>
@@ -57,9 +57,9 @@
   <section class="sequence dire" id="dire" aria-labelledby="titre-dire">
     <div class="cadre">
       <div class="recits">
-        <article><h2 id="titre-dire">Une phrase sort du roman</h2><p>« Voulez-vous connaître l’opinion d’un chroniqueur du XIVe siècle ? » demande le capitaine Nemo, dans le chapitre « La mer Rouge ».</p></article>
-        <article><h2>Ce qui s’écrit, ce qui se dit</h2><p>Une voix lirait mal « XIVe ». L’application envoie « quatorzième ». Dans ce roman, elle réécrit ainsi 64 phrases sur 9 556.</p></article>
-        <article><h2>Puis la phrase devient une onde</h2><p>Une barre par lettre envoyée à la voix. Changez la vitesse : les mots se resserrent. La hauteur des barres est dessinée, pas mesurée.</p></article>
+        <article><h2 id="titre-dire">Une phrase sort du roman</h2><p>« Voulez-vous connaître l’opinion d’un chroniqueur du XIVe siècle ? » demande le capitaine Nemo, dans le chapitre « La mer Rouge ».</p></article>
+        <article><h2>Ce qui s’écrit, ce qui se dit</h2><p>Une voix lirait mal « XIVe ». L’application envoie « quatorzième ». Dans ce roman, elle réécrit ainsi 64 phrases sur 9 556.</p></article>
+        <article><h2>Puis la phrase devient une onde</h2><p>Une barre par lettre envoyée à la voix. Changez la vitesse : les mots se resserrent. La hauteur des barres est dessinée, pas mesurée.</p></article>
       </div>
       <div class="reglages" hidden>
         <button type="button" class="lire" id="lire-phrase">Écouter la phrase</button>
@@ -70,18 +70,18 @@
 
   <section class="plein essai" id="essai">
     <h2>À vous de la piéger</h2>
-    <p class="chapeau">Abréviations, siècles, numéros : voici ce que la voix des MP3 reçoit, calculé par le code de l’application.</p>
-    <label class="grand"><span>Écrit</span><textarea id="piege" rows="2" maxlength="160" spellcheck="false" autocomplete="off">Donc, honneur à M. de Lesseps !</textarea></label>
-    <div class="grand"><span id="dit-nom">Dit</span><p id="dit" aria-labelledby="dit-nom">Donc, honneur à <b>Monsieur</b> de Lesseps !</p></div>
+    <p class="chapeau">Abréviations, siècles, numéros : voici ce que la voix des MP3 reçoit, calculé par le code de l’application.</p>
+    <label class="grand"><span>Écrit</span><textarea id="piege" rows="2" maxlength="160" spellcheck="false" autocomplete="off">Donc, honneur à M. de Lesseps !</textarea></label>
+    <div class="grand"><span id="dit-nom">Dit</span><p id="dit" aria-labelledby="dit-nom">Donc, honneur à <b>Monsieur</b> de Lesseps !</p></div>
     <div class="exemples" id="exemples" hidden></div>
-    <p class="note" id="pauses">Après chaque phrase, 0,25 s de silence ; après chaque paragraphe, 0,55 s. La vitesse ne change pas ces pauses.</p>
+    <p class="note" id="pauses">Après chaque phrase, 0,25 s de silence ; après chaque paragraphe, 0,55 s. La vitesse ne change pas ces pauses.</p>
   </section>
 
   <section class="sequence pile" id="pile" aria-labelledby="titre-pile">
     <div class="cadre">
       <div class="recits">
-        <article><h2 id="titre-pile">Un roman, cinquante fichiers</h2><p>Nous avons ouvert dans l’application l’EPUB de Wikisource. Elle y trouve 50 parties, 144 348 mots, environ 16 h 2 min d’écoute : les 47 chapitres, plus la page de titre, la table et la note finale.</p></article>
-        <article class="fiche"><h2 id="fiche-titre">001_Vingt mille lieues sous les mers.mp3</h2><p id="fiche-debut">Chaque bloc est un fichier. Son épaisseur suit son nombre de mots.</p><p id="fiche-mesure"></p></article>
+        <article><h2 id="titre-pile">Un roman, cinquante fichiers</h2><p>Nous avons ouvert dans l’application l’EPUB de Wikisource. Elle y trouve 50 parties, 144 348 mots, environ 16 h 2 min d’écoute : les 47 chapitres, plus la page de titre, la table et la note finale.</p></article>
+        <article class="fiche"><h2 id="fiche-titre">001. Vingt mille lieues sous les mers</h2><p id="fiche-debut">Chaque bloc est un fichier. Son épaisseur suit son nombre de mots.</p><p id="fiche-mesure"></p></article>
         <article><h2>Tout dans une archive</h2><p id="total">Les MP3 portent leur titre, leur numéro et l’auteur. Ils se téléchargent ensemble, en ZIP.</p></article>
       </div>
       <div class="reglages" hidden>
@@ -94,29 +94,29 @@
   </section>
 
   <section class="plein appli" id="appli">
-    <figure><img src="gravures/application.webp" width="775" height="678" loading="lazy" alt="L’application avec le roman ouvert : 50 chapitres, 144 348 mots, environ 16 h 2 min, et le bouton Créer le livre audio (MP3)"><figcaption>L’application, version 0.10.0, avec le roman ouvert.</figcaption></figure>
+    <figure><img src="gravures/application.webp" width="775" height="678" loading="lazy" alt="L’application avec le roman ouvert : 50 chapitres, 144 348 mots, environ 16 h 2 min, et le bouton Créer le livre audio (MP3)"><figcaption>L’application, version 0.10.0, avec le roman ouvert.</figcaption></figure>
     <div>
       <h2>Déposez le vôtre</h2>
-      <p>Choisissez un fichier, une voix, puis « Créer le livre audio ». La voix, environ 70 Mo, se télécharge une seule fois depuis huggingface.co, après votre accord.</p>
+      <p>Choisissez un fichier, une voix, puis « Créer le livre audio ». La voix, environ 70 Mo, se télécharge une seule fois depuis huggingface.co, après votre accord.</p>
       <a class="lire" href="../">Ouvrir l’application</a>
     </div>
   </section>
 
   <section class="plein questions">
     <h2>Avant de commencer</h2>
-    <details open><summary>Où passent les coupures de chapitre ?</summary><p>Dans un EPUB, une page interne donne un chapitre ; celles de 80 caractères ou moins sont écartées, et vous êtes prévenu. Certains EPUB regroupent plusieurs chapitres par page : ils donnent moins de fichiers. Dans un PDF, un DOCX, un TXT ou un MD, la coupe se fait à chaque ligne « Chapitre 1 », « Partie 2 »… ou, à défaut, tous les 3 500 mots.</p></details>
-    <details><summary>Et un PDF scanné ?</summary><p>Il ne contient que des images. Passez-le d’abord dans un outil de reconnaissance de texte.</p></details>
-    <details><summary>Quelque chose part-il en ligne ?</summary><p>Pour créer des MP3, non : seule la voix est téléchargée. Pour la lecture directe, l’application propose aussi les voix du navigateur ; celles marquées ☁️ envoient le texte lu à leur fournisseur, Microsoft ou Google. Cette page-ci n’utilise que des voix installées sur votre appareil.</p></details>
-    <details><summary>Une autre langue, un seul fichier M4B ?</summary><p>La version web crée des MP3 en français seulement, et le calcul est plus lent sur un téléphone. La <a href="https://github.com/jul1n/AudioLivreur/releases/latest">version pour Windows et Mac</a> fait aussi du M4B et propose plus de voix. Ce sont celles de Microsoft : le texte du livre lui est envoyé.</p></details>
+    <details open><summary>Où passent les coupures de chapitre ?</summary><p>Dans un EPUB, une page interne donne un chapitre ; celles de 80 caractères ou moins sont écartées, et vous êtes prévenu. Certains EPUB regroupent plusieurs chapitres par page : ils donnent moins de fichiers. Dans un PDF, un DOCX, un TXT ou un MD, la coupe se fait à chaque ligne « Chapitre 1 », « Partie 2 »… ou, à défaut, tous les 3 500 mots.</p></details>
+    <details><summary>Et un PDF scanné ?</summary><p>Il ne contient que des images. Passez-le d’abord dans un outil de reconnaissance de texte.</p></details>
+    <details><summary>Quelque chose part-il en ligne ?</summary><p>Pour créer des MP3, non : seule la voix est téléchargée. Pour la lecture directe, l’application propose aussi les voix du navigateur ; celles marquées ☁️ envoient le texte lu à leur fournisseur, Microsoft ou Google. Cette page-ci n’utilise que des voix installées sur votre appareil.</p></details>
+    <details><summary>Une autre langue, un seul fichier M4B ?</summary><p>La version web crée des MP3 en français seulement, et le calcul est plus lent sur un téléphone. La <a href="https://github.com/jul1n/AudioLivreur/releases/latest">version pour Windows et Mac</a> fait aussi du M4B et propose plus de voix. Ce sont celles de Microsoft : le texte du livre lui est envoyé.</p></details>
   </section>
 </main>
 
 <footer class="plein">
-  <img src="gravures/barre.webp" width="460" height="673" loading="lazy" alt="Gravure : le capitaine Nemo à la barre du Nautilus">
+  <img src="gravures/barre.webp" width="460" height="673" loading="lazy" alt="Gravure : le capitaine Nemo à la barre du Nautilus">
   <div>
     <h2>Le texte et les images</h2>
     <p>Jules Verne, <cite>Vingt mille lieues sous les mers</cite>, J. Hetzel, 1870, domaine public. Texte recopié depuis <a href="https://fr.wikisource.org/wiki/Vingt_mille_lieues_sous_les_mers">Wikisource</a>, transcription sous <a href="https://creativecommons.org/licenses/by-sa/3.0/deed.fr">CC BY-SA 3.0</a>.</p>
-    <p>Gravures d’Édouard Riou, d’Alphonse de Neuville et d’Henri Théophile Hildibrand, domaine public, depuis <a href="https://commons.wikimedia.org/wiki/Category:Vingt_mille_lieues_sous_les_mers_(1871)">Wikimedia Commons</a>. Images recadrées et contrastées : <a href="CREDITS.md">liste fichier par fichier</a>.</p>
+    <p>Gravures d’Édouard Riou, d’Alphonse de Neuville et d’Henri Théophile Hildibrand, domaine public, depuis <a href="https://commons.wikimedia.org/wiki/Category:Vingt_mille_lieues_sous_les_mers_(1871)">Wikimedia Commons</a>. Images recadrées et contrastées : <a href="CREDITS.md">liste fichier par fichier</a>.</p>
     <p class="liens"><a href="https://cosmics.fr/">cosmics ✳</a> <a href="../presentation.html">Présentation courte</a> <a href="https://github.com/jul1n/AudioLivreur">Code source, licence MIT</a></p>
   </div>
 </footer>

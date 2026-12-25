@@ -21,16 +21,18 @@ button, input, textarea { font: inherit; color: inherit; }
 main, footer { position: relative; z-index: 1; }
 
 /* ---- La mer ---- */
-.mer { position: relative; min-height: 100vh; min-height: 100svh; display: grid; grid-template-rows: auto auto 1fr auto; }
+.mer { position: relative; min-height: 100vh; min-height: 100svh; display: grid; grid-template: auto auto 1fr auto / minmax(0, 1fr); }
 header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px var(--marge) 0; z-index: 2; }
 .marque { display: flex; align-items: center; gap: 10px; font-size: 20px; text-decoration: none; }
 nav { display: flex; align-items: center; gap: 20px; font-weight: 700; font-size: 16px; }
+nav a { padding: 6px 0; }
 #theme { border: 0; background: none; padding: 6px 0; min-height: 32px; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
 .annonce { padding: clamp(10px, 2.4vh, 26px) var(--marge) 0; z-index: 2; pointer-events: none; }
 h1 { font-size: clamp(44px, 7.4vw, 124px); max-width: 9.6em; }
-.annonce p { max-width: 33em; margin-top: 16px; font-weight: 700; }
+.annonce p { max-width: 35em; margin-top: 18px; font-weight: 700; line-height: 1.72; }
+.annonce p span { background: var(--bande); color: var(--sur-bande); padding: .22em .5em; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .anime main, .anime .mer, .anime .sequence { pointer-events: none; }
-.anime .mer :is(a, button, .pupitre), .anime .plein, .anime .anime #scene { pointer-events: auto; }
+.anime .mer :is(a, button, .pupitre), .anime .plein, .anime .reglages, .anime #scene { pointer-events: auto; }
 #scene canvas { touch-action: pan-y; cursor: pointer; }
 .anime .page-imprimee { visibility: hidden; }
 .page-imprimee { display: flex; gap: 24px; align-items: flex-end; padding: 24px var(--marge); }
@@ -111,7 +113,7 @@ footer p { max-width: 44em; margin-bottom: 12px; }
 @media (max-width: 760px) {
   body { font-size: 16px; }
   .ouvrir { font-size: 15px; } nav { gap: 14px; font-size: 15px; } .marque { font-size: 0; }
-  .annonce p { margin-top: 10px; font-size: 15px; line-height: 1.4; }
+  .annonce p { margin-top: 10px; font-size: 14.5px; }
   h1 { font-size: clamp(40px, 12.6vw, 80px); }
   .pupitre { gap: 8px 16px; padding-block: 10px; }
   .pupitre .lire { flex: 1; order: -2; } .pupitre .allure { order: -1; }
@@ -125,7 +127,7 @@ footer p { max-width: 44em; margin-bottom: 12px; }
   .anime .pile .recits article { align-self: end; background: var(--aplat); padding: 12px 0; transition: opacity .3s; }
   .recits h2 { font-size: 28px; } .recits p { font-size: 15.5px; line-height: 1.4; }
   .anime .recits { padding-bottom: 16px; }
-  .pile .reglages { gap: 10px; } .pile .allure { width: 100%; }
+  .reglages { gap: 10px 14px; } .reglages .allure { flex: 1; width: auto; min-width: 110px; } .pile .allure { flex-basis: 100%; }
   .grand { grid-template-columns: 1fr; } .grand span { padding: 0; }
   .appli, footer.plein { grid-template-columns: minmax(0, 1fr); }
   footer img { max-width: 220px; }

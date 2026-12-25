@@ -1,5 +1,5 @@
 // Commandes, voix et défilement. Tout sauf la 3D marche aussi sans WebGL.
-import { analyser, minutes, nomFichier, MP3_KBPS, PAUSE_PHRASE, PAUSE_PARAGRAPHE } from "./livre.js";
+import { analyser, minutes, MP3_KBPS, PAUSE_PHRASE, PAUSE_PARAGRAPHE } from "./livre.js";
 import { PASSAGES, FICHIERS } from "./roman.js";
 
 const $ = (id) => document.getElementById(id), tous = (s) => [...document.querySelectorAll(s)], CLE = "audiolivreur-decouvrir-theme";
@@ -118,7 +118,7 @@ $("exemples").hidden = false;
 const heures = (m) => `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`;
 function ficher() {
   const [num, titre, mots, debut] = FICHIERS[fichier], m = minutes(mots, vitesse);
-  $("fiche-titre").textContent = nomFichier(fichier, (num ? `Chapitre ${num === "PREMIER" ? "premier" : num} ${titre}` : titre).slice(0, 50));
+  $("fiche-titre").textContent = `${String(fichier + 1).padStart(3, "0")}. ${num ? titre.toLowerCase().replace(/^«? ?./, (l) => l.toUpperCase()).replace(/nemo|ned|land\b|nautilus|torrès|vigo|vanikoro|horn|amazone/g, (n) => n[0].toUpperCase() + n.slice(1)) : titre}`;
   $("fiche-debut").textContent = debut;
   $("fiche-mesure").textContent = `${nombre(mots)} mots, environ ${m < 1 ? "moins d’une minute" : `${nombre(m)} min`}, ${nombre((m * 60 * MP3_KBPS) / 8000, m < 2 ? 1 : 0)} Mo`.replace("environ moins", "moins");
   $("avant").disabled = fichier === 0; $("apres").disabled = fichier === FICHIERS.length - 1;
