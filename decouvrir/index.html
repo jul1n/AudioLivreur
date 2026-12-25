@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>AudioLivreur — votre livre devient un livre audio</title>
-<meta name="description" content="Un EPUB, un PDF ou un DOCX devient un livre audio MP3 dans le navigateur, sans envoi du livre. Tournez les pages, écrivez une phrase et regardez-la devenir une onde sonore.">
-<meta name="theme-color" content="#f8f6f0">
+<meta name="description" content="Un EPUB, un PDF ou un DOCX devient un livre audio MP3 dans le navigateur, sans envoi du livre. Touchez les mots de « Vingt mille lieues sous les mers » : ils sortent de la page et se font entendre.">
+<meta name="theme-color" content="#ffe14d">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://jul1n.github.io/AudioLivreur/decouvrir/">
 <meta property="og:type" content="website">
@@ -17,7 +17,7 @@
 <meta property="og:image" content="https://jul1n.github.io/AudioLivreur/decouvrir/partage.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Un livre ouvert dont les mots s’envolent et forment une onde sonore en relief">
+<meta property="og:image:alt" content="Une mer faite du texte de Jules Verne, d’où sortent des mots en relief et le poulpe gravé pour l’édition Hetzel">
 <meta name="twitter:card" content="summary_large_image">
 <script src="theme.js"></script>
 <link rel="preload" href="../assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -26,113 +26,99 @@
 </head>
 <body>
 <a class="saut" href="#contenu">Aller au contenu</a>
-<header>
-  <a class="marque" href="#contenu"><img src="favicon.svg" width="36" height="36" alt="">AudioLivreur</a>
-  <nav aria-label="Navigation principale">
-    <a href="#voix">Ce que la voix lit</a>
-    <a href="#versions">Web ou ordinateur</a>
-    <button type="button" id="theme" hidden>Thème sombre</button>
-    <a class="bouton menthe" href="../">Ouvrir l’application</a>
-  </nav>
-</header>
+<div id="scene" aria-hidden="true"></div>
 
 <main id="contenu">
-  <section class="ouverture">
-    <div class="titre">
+  <section class="mer" id="mer">
+    <header>
+      <a class="marque" href="../"><img src="favicon.svg" width="34" height="34" alt="">AudioLivreur</a>
+      <nav aria-label="Navigation principale">
+        <button type="button" id="theme" hidden>Thème sombre</button>
+        <a class="ouvrir" href="../">Ouvrir l’application</a>
+      </nav>
+    </header>
+    <div class="annonce">
       <h1>Votre livre devient un livre audio.</h1>
-      <p>Un EPUB, un PDF ou un DOCX entre, des MP3 en français sortent, un par chapitre. Tout se calcule dans le navigateur : le livre n’est pas envoyé.</p>
+      <p><span>EPUB, PDF ou DOCX en entrée, MP3 en français à la sortie. Le calcul se fait dans votre navigateur : le livre n’est pas envoyé.</span></p>
     </div>
-
-    <div class="scene" id="scene">
-      <svg class="repli" viewBox="0 0 720 560" role="img" aria-label="Un livre ouvert entouré d’une onde sonore, et quatre fichiers MP3 devant lui">
-        <ellipse cx="360" cy="270" rx="320" ry="190" fill="none" stroke="#0f0f0f" stroke-width="34"/>
-        <g stroke-width="11" stroke-linecap="round"><path stroke="#34d399" d="M62 250v-60M84 214v-96M108 184v-52M134 160V62M162 140V88"/><path stroke="#facc15" d="M202 120V34M230 111V66M258 104V22M288 99V58M318 96V12"/><path stroke="#38bdf8" d="M362 95V44M392 96V14M422 99V62M452 104V26M482 112V70"/><path stroke="#f472b6" d="M526 128V46M556 142V92M584 160V68M610 184v-56M634 212v-90M656 246v-52"/></g>
-        <g stroke="#0f0f0f" stroke-width="5" stroke-linejoin="round"><path fill="#a7f3d0" d="M150 200h420l34 196H116z"/><path fill="#fffdf8" d="M172 188q100-26 188 10v178q-104-34-216-4zM548 188q-100-26-188 10v178q104-34 216-4z"/></g>
-        <path d="M388 224q70-22 144-10M386 252q74-22 152-10M384 280q76-22 158-10M382 308q80-22 164-10M380 336q50-14 100-12" fill="none" stroke="#0f0f0f" stroke-width="6" opacity=".55"/>
-        <path d="M200 244l128 6v84l-138-6zM200 244l62 48 66-42" fill="#fef08a" stroke="#0f0f0f" stroke-width="5" stroke-linejoin="round"/>
-        <g font-family="system-ui,sans-serif" font-weight="700" font-size="20" text-anchor="middle"><g fill="#fff" stroke="#0f0f0f" stroke-width="4"><rect x="40" y="484" width="148" height="56" rx="6"/><rect x="204" y="484" width="148" height="56" rx="6"/><rect x="368" y="484" width="148" height="56" rx="6"/><rect x="532" y="484" width="148" height="56" rx="6"/></g><g fill="#0f0f0f"><text x="114" y="519">001.mp3</text><text x="278" y="519">002.mp3</text><text x="442" y="519">003.mp3</text><text x="606" y="519">004.mp3</text></g></g>
-      </svg>
+    <div class="page-imprimee">
+      <img src="gravures/poulpes.webp" width="600" height="888" alt="Gravure : un poulpe géant soulève un marin au-dessus du Nautilus">
+      <p>C’était un calmar de dimensions colossales, ayant huit mètres de longueur. Il marchait à reculons avec une extrême vélocité dans la direction du Nautilus. Il regardait de ses énormes yeux fixes à teintes glauques.</p>
     </div>
-
-    <div class="commandes" id="commandes" hidden>
-      <div class="rang">
-        <button type="button" class="bouton noir" id="lire">Écouter la page</button>
-        <button type="button" class="bouton" id="tout">Convertir tout le livre</button>
-      </div>
-      <div class="rang pages">
-        <button type="button" class="bouton petit" id="avant" aria-label="Page précédente">←</button>
-        <p id="chapitre"></p>
-        <button type="button" class="bouton petit" id="apres" aria-label="Page suivante">→</button>
-      </div>
-      <label class="champ" for="vitesse"><span>Vitesse de lecture</span><output id="valeur" for="vitesse">+0 %</output>
-        <input type="range" id="vitesse" min="-50" max="100" step="5" value="0"></label>
-      <label class="champ" for="phrase"><span>Écrivez votre page</span><small id="reste"></small>
-        <textarea id="phrase" rows="2" maxlength="180" spellcheck="false" autocomplete="off"></textarea></label>
-      <p class="mesures" id="mesures"></p>
+    <div class="pupitre" id="pupitre" hidden>
+      <button type="button" class="lire" id="lire">Écouter</button>
+      <div class="passages" id="passages" role="group" aria-label="Passage du roman"></div>
+      <label class="allure">Vitesse <output class="valeur">+0 %</output><input class="vitesse" type="range" min="-50" max="100" step="5" value="0"></label>
+      <label class="ecrire" id="ecrire" hidden>Votre texte devient la mer. Il reste dans ce navigateur.<textarea id="texte" rows="2" maxlength="300" spellcheck="false" autocomplete="off">Écrivez ici : chaque mot prend sa place dans la mer.</textarea></label>
       <p class="etat" id="etat" role="status"></p>
-      <a class="bouton menthe" id="mobile" href="../">Ouvrir l’application</a>
     </div>
   </section>
 
-  <section id="voix">
-    <div class="intertitre">
-      <h2>« M. » s’écrit, « Monsieur » se dit.</h2>
-      <p>Avant de parler, la voix des MP3 reçoit un texte réécrit et coupé en phrases. Voici celui de la page ouverte, produit par le code de l’application.</p>
+  <section class="sequence dire" id="dire" aria-labelledby="titre-dire">
+    <div class="cadre">
+      <div class="recits">
+        <article><h2 id="titre-dire">Une phrase sort du roman</h2><p>« Voulez-vous connaître l’opinion d’un chroniqueur du XIVe siècle ? » demande le capitaine Nemo, dans le chapitre « La mer Rouge ».</p></article>
+        <article><h2>Ce qui s’écrit, ce qui se dit</h2><p>Une voix lirait mal « XIVe ». L’application envoie « quatorzième ». Dans ce roman, elle réécrit ainsi 64 phrases sur 9 556.</p></article>
+        <article><h2>Puis la phrase devient une onde</h2><p>Une barre par lettre envoyée à la voix. Changez la vitesse : les mots se resserrent. La hauteur des barres est dessinée, pas mesurée.</p></article>
+      </div>
+      <div class="reglages" hidden>
+        <button type="button" class="lire" id="lire-phrase">Écouter la phrase</button>
+        <label class="allure">Vitesse <output class="valeur">+0 %</output><input class="vitesse" type="range" min="-50" max="100" step="5" value="0"></label>
+      </div>
     </div>
-    <ol class="phrases" id="phrases">
-      <li><p>Monsieur Renard reçut la lettre un mardi, au numéro 7 du quai.</p><small>puis 0,25 s de silence</small></li>
-      <li><p>Elle venait du phare !</p><small>puis 0,25 s de silence</small></li>
-      <li><p>Personne n'y habitait depuis le dix-neuvième siècle.</p><small>puis 0,55 s de silence, fin de paragraphe</small></li>
-    </ol>
-    <p class="note">Accélérer la lecture raccourcit les mots, pas ces silences. Dans la scène, chaque barre est une lettre de ce texte ; sa hauteur est dessinée, ce n’est pas un enregistrement. Durées et poids sont des estimations.</p>
   </section>
 
-  <section id="chapitres">
-    <div class="intertitre">
-      <h2>D’où viennent les chapitres</h2>
-      <p>Chaque chapitre donne un MP3 avec son titre, son numéro, l’auteur et la couverture s’il y en a une. Le tout se télécharge en une archive ZIP.</p>
-    </div>
-    <dl class="formats">
-      <div><dt>EPUB</dt><dd>Les pages du livre, dans l’ordre de lecture prévu par l’éditeur. Celles de 80 caractères ou moins sont écartées, et vous êtes prévenu.</dd></div>
-      <div><dt>PDF, DOCX, TXT, MD</dt><dd>Une coupe à chaque ligne « Chapitre 1 », « Partie 2 »… S’il n’y en a pas, une partie tous les 3 500 mots.</dd></div>
-      <div><dt>PDF scanné</dt><dd>Il ne contient que des images : passez-le d’abord dans un outil de reconnaissance de texte.</dd></div>
-    </dl>
+  <section class="plein essai" id="essai">
+    <h2>À vous de la piéger</h2>
+    <p class="chapeau">Abréviations, siècles, numéros : voici ce que la voix des MP3 reçoit, calculé par le code de l’application.</p>
+    <label class="grand"><span>Écrit</span><textarea id="piege" rows="2" maxlength="160" spellcheck="false" autocomplete="off">Donc, honneur à M. de Lesseps !</textarea></label>
+    <div class="grand"><span id="dit-nom">Dit</span><p id="dit" aria-labelledby="dit-nom">Donc, honneur à <b>Monsieur</b> de Lesseps !</p></div>
+    <div class="exemples" id="exemples" hidden></div>
+    <p class="note" id="pauses">Après chaque phrase, 0,25 s de silence ; après chaque paragraphe, 0,55 s. La vitesse ne change pas ces pauses.</p>
   </section>
 
-  <section id="versions">
-    <div class="intertitre">
-      <h2>Dans le navigateur, ou sur l’ordinateur</h2>
-      <p>La version web suffit pour écouter, ou pour créer des MP3 en français.</p>
+  <section class="sequence pile" id="pile" aria-labelledby="titre-pile">
+    <div class="cadre">
+      <div class="recits">
+        <article><h2 id="titre-pile">Un roman, cinquante fichiers</h2><p>Nous avons ouvert dans l’application l’EPUB de Wikisource. Elle y trouve 50 parties, 144 348 mots, environ 16 h 2 min d’écoute : les 47 chapitres, plus la page de titre, la table et la note finale.</p></article>
+        <article class="fiche"><h2 id="fiche-titre">001. Vingt mille lieues sous les mers</h2><p id="fiche-debut">Chaque bloc est un fichier. Son épaisseur suit son nombre de mots.</p><p id="fiche-mesure"></p></article>
+        <article><h2>Tout dans une archive</h2><p id="total">Les MP3 portent leur titre, leur numéro et l’auteur. Ils se téléchargent ensemble, en ZIP.</p></article>
+      </div>
+      <div class="reglages" hidden>
+        <button type="button" class="pas" id="avant" aria-label="Fichier précédent">↑</button>
+        <button type="button" class="pas" id="apres" aria-label="Fichier suivant">↓</button>
+        <button type="button" class="lire" id="lire-fichier">Écouter le début</button>
+        <label class="allure">Vitesse <output class="valeur">+0 %</output><input class="vitesse" type="range" min="-50" max="100" step="5" value="0"></label>
+      </div>
     </div>
-    <div class="versions">
-      <article>
-        <h3>Version web</h3>
-        <ul>
-          <li>Rien à installer.</li>
-          <li>Lecture à voix haute avec les voix de votre appareil, sans créer de fichier.</li>
-          <li>MP3 en français seulement. La voix, environ 70 Mo, se télécharge une fois depuis huggingface.co, après votre accord.</li>
-          <li>Le calcul est plus lent sur un téléphone : essayez d’abord un texte court.</li>
-        </ul>
-        <a class="bouton menthe" href="../">Ouvrir l’application</a>
-      </article>
-      <article>
-        <h3>Version pour ordinateur</h3>
-        <ul>
-          <li>Programme à télécharger pour Windows ou Mac.</li>
-          <li>MP3, ou un seul fichier M4B avec ses chapitres.</li>
-          <li>Plus de voix que la version web. Ce sont celles de Microsoft : le texte du livre lui est envoyé.</li>
-        </ul>
-        <a class="bouton" href="https://github.com/jul1n/AudioLivreur/releases/latest">Voir les téléchargements</a>
-      </article>
+  </section>
+
+  <section class="plein appli" id="appli">
+    <figure><img src="gravures/application.webp" width="775" height="678" loading="lazy" alt="L’application avec le roman ouvert : 50 chapitres, 144 348 mots, environ 16 h 2 min, et le bouton Créer le livre audio (MP3)"><figcaption>L’application, version 0.10.0, avec le roman ouvert.</figcaption></figure>
+    <div>
+      <h2>Déposez le vôtre</h2>
+      <p>Choisissez un fichier, une voix, puis « Créer le livre audio ». La voix, environ 70 Mo, se télécharge une seule fois depuis huggingface.co, après votre accord.</p>
+      <a class="lire" href="../">Ouvrir l’application</a>
     </div>
-    <p class="note">Une exception à connaître : une voix marquée ☁️ dans l’application envoie le texte lu à son fournisseur, Microsoft ou Google. Cette page-ci n’utilise que des voix installées sur votre appareil.</p>
+  </section>
+
+  <section class="plein questions">
+    <h2>Avant de commencer</h2>
+    <details open><summary>Où passent les coupures de chapitre ?</summary><p>Dans un EPUB, une page interne donne un chapitre ; celles de 80 caractères ou moins sont écartées, et vous êtes prévenu. Certains EPUB regroupent plusieurs chapitres par page : ils donnent moins de fichiers. Dans un PDF, un DOCX, un TXT ou un MD, la coupe se fait à chaque ligne « Chapitre 1 », « Partie 2 »… ou, à défaut, tous les 3 500 mots.</p></details>
+    <details><summary>Et un PDF scanné ?</summary><p>Il ne contient que des images. Passez-le d’abord dans un outil de reconnaissance de texte.</p></details>
+    <details><summary>Quelque chose part-il en ligne ?</summary><p>Pour créer des MP3, non : seule la voix est téléchargée. Pour la lecture directe, l’application propose aussi les voix du navigateur ; celles marquées ☁️ envoient le texte lu à leur fournisseur, Microsoft ou Google. Cette page-ci n’utilise que des voix installées sur votre appareil.</p></details>
+    <details><summary>Une autre langue, un seul fichier M4B ?</summary><p>La version web crée des MP3 en français seulement, et le calcul est plus lent sur un téléphone. La <a href="https://github.com/jul1n/AudioLivreur/releases/latest">version pour Windows et Mac</a> fait aussi du M4B et propose plus de voix. Ce sont celles de Microsoft : le texte du livre lui est envoyé.</p></details>
   </section>
 </main>
 
-<footer>
-  <a href="https://cosmics.fr/">cosmics ✳</a>
-  <a href="../presentation.html">Présentation courte</a>
-  <a href="https://github.com/jul1n/AudioLivreur">Code source, licence MIT</a>
+<footer class="plein">
+  <img src="gravures/barre.webp" width="460" height="673" loading="lazy" alt="Gravure : le capitaine Nemo à la barre du Nautilus">
+  <div>
+    <h2>Le texte et les images</h2>
+    <p>Jules Verne, <cite>Vingt mille lieues sous les mers</cite>, J. Hetzel, 1870, domaine public. Texte recopié depuis <a href="https://fr.wikisource.org/wiki/Vingt_mille_lieues_sous_les_mers">Wikisource</a>, transcription sous <a href="https://creativecommons.org/licenses/by-sa/3.0/deed.fr">CC BY-SA 3.0</a>.</p>
+    <p>Gravures d’Édouard Riou, d’Alphonse de Neuville et d’Henri Théophile Hildibrand, domaine public, depuis <a href="https://commons.wikimedia.org/wiki/Category:Vingt_mille_lieues_sous_les_mers_(1871)">Wikimedia Commons</a>. Images recadrées et contrastées : <a href="CREDITS.md">liste fichier par fichier</a>.</p>
+    <p class="liens"><a href="https://cosmics.fr/">cosmics ✳</a> <a href="../presentation.html">Présentation courte</a> <a href="https://github.com/jul1n/AudioLivreur">Code source, licence MIT</a></p>
+  </div>
 </footer>
 </body>
 </html>
