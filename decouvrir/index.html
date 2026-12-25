@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>AudioLivreur — votre livre devient un livre audio</title>
+<meta name="description" content="Un EPUB, un PDF ou un DOCX devient un livre audio MP3 dans le navigateur, sans envoi du livre. Tournez les pages, écrivez une phrase et regardez-la devenir une onde sonore.">
+<meta name="theme-color" content="#f8f6f0">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://jul1n.github.io/AudioLivreur/decouvrir/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="AudioLivreur — votre livre devient un livre audio">
+<meta property="og:description" content="Un EPUB, un PDF ou un DOCX devient un livre audio MP3 dans le navigateur, sans envoi du livre.">
+<meta property="og:url" content="https://jul1n.github.io/AudioLivreur/decouvrir/">
+<meta property="og:image" content="https://jul1n.github.io/AudioLivreur/decouvrir/partage.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Un livre ouvert dont les mots s’envolent et forment une onde sonore en relief">
+<meta name="twitter:card" content="summary_large_image">
+<script src="theme.js"></script>
+<link rel="preload" href="../assets/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="page.js" type="module"></script>
+</head>
+<body>
+<a class="saut" href="#contenu">Aller au contenu</a>
+<header>
+  <a class="marque" href="#contenu"><img src="favicon.svg" width="36" height="36" alt="">AudioLivreur</a>
+  <nav aria-label="Navigation principale">
+    <a href="#voix">Ce que la voix lit</a>
+    <a href="#versions">Web ou ordinateur</a>
+    <button type="button" id="theme" hidden>Thème sombre</button>
+    <a class="bouton menthe" href="../">Ouvrir l’application</a>
+  </nav>
+</header>
+
+<main id="contenu">
+  <section class="ouverture">
+    <div class="titre">
+      <h1>Votre livre devient un livre audio.</h1>
+      <p>Un EPUB, un PDF ou un DOCX entre, des MP3 en français sortent, un par chapitre. Tout se calcule dans le navigateur : le livre n’est pas envoyé.</p>
+    </div>
+
+    <div class="scene" id="scene">
+      <svg class="repli" viewBox="0 0 720 560" role="img" aria-label="Un livre ouvert entouré d’une onde sonore, et quatre fichiers MP3 devant lui">
+        <ellipse cx="360" cy="270" rx="320" ry="190" fill="none" stroke="#0f0f0f" stroke-width="34"/>
+        <g stroke-width="11" stroke-linecap="round"><path stroke="#34d399" d="M62 250v-60M84 214v-96M108 184v-52M134 160V62M162 140V88"/><path stroke="#facc15" d="M202 120V34M230 111V66M258 104V22M288 99V58M318 96V12"/><path stroke="#38bdf8" d="M362 95V44M392 96V14M422 99V62M452 104V26M482 112V70"/><path stroke="#f472b6" d="M526 128V46M556 142V92M584 160V68M610 184v-56M634 212v-90M656 246v-52"/></g>
+        <g stroke="#0f0f0f" stroke-width="5" stroke-linejoin="round"><path fill="#a7f3d0" d="M150 200h420l34 196H116z"/><path fill="#fffdf8" d="M172 188q100-26 188 10v178q-104-34-216-4zM548 188q-100-26-188 10v178q104-34 216-4z"/></g>
+        <path d="M388 224q70-22 144-10M386 252q74-22 152-10M384 280q76-22 158-10M382 308q80-22 164-10M380 336q50-14 100-12" fill="none" stroke="#0f0f0f" stroke-width="6" opacity=".55"/>
+        <path d="M200 244l128 6v84l-138-6zM200 244l62 48 66-42" fill="#fef08a" stroke="#0f0f0f" stroke-width="5" stroke-linejoin="round"/>
+        <g font-family="system-ui,sans-serif" font-weight="700" font-size="20" text-anchor="middle"><g fill="#fff" stroke="#0f0f0f" stroke-width="4"><rect x="40" y="484" width="148" height="56" rx="6"/><rect x="204" y="484" width="148" height="56" rx="6"/><rect x="368" y="484" width="148" height="56" rx="6"/><rect x="532" y="484" width="148" height="56" rx="6"/></g><g fill="#0f0f0f"><text x="114" y="519">001.mp3</text><text x="278" y="519">002.mp3</text><text x="442" y="519">003.mp3</text><text x="606" y="519">004.mp3</text></g></g>
+      </svg>
+    </div>
+
+    <div class="commandes" id="commandes" hidden>
+      <div class="rang">
+        <button type="button" class="bouton noir" id="lire">Écouter la page</button>
+        <button type="button" class="bouton" id="tout">Convertir tout le livre</button>
+      </div>
+      <div class="rang pages">
+        <button type="button" class="bouton petit" id="avant" aria-label="Page précédente">←</button>
+        <p id="chapitre"></p>
+        <button type="button" class="bouton petit" id="apres" aria-label="Page suivante">→</button>
+      </div>
+      <label class="champ" for="vitesse"><span>Vitesse de lecture</span><output id="valeur" for="vitesse">+0 %</output>
+        <input type="range" id="vitesse" min="-50" max="100" step="5" value="0"></label>
+      <label class="champ" for="phrase"><span>Écrivez votre page</span><small id="reste"></small>
+        <textarea id="phrase" rows="2" maxlength="180" spellcheck="false" autocomplete="off"></textarea></label>
+      <p class="mesures" id="mesures"></p>
+      <p class="etat" id="etat" role="status"></p>
+      <a class="bouton menthe" id="mobile" href="../">Ouvrir l’application</a>
+    </div>
+  </section>
+
+  <section id="voix">
+    <div class="intertitre">
+      <h2>« M. » s’écrit, « Monsieur » se dit.</h2>
+      <p>Avant de parler, la voix des MP3 reçoit un texte réécrit et coupé en phrases. Voici celui de la page ouverte, produit par le code de l’application.</p>
+    </div>
+    <ol class="phrases" id="phrases">
+      <li><p>Monsieur Renard reçut la lettre un mardi, au numéro 7 du quai.</p><small>puis 0,25 s de silence</small></li>
+      <li><p>Elle venait du phare !</p><small>puis 0,25 s de silence</small></li>
+      <li><p>Personne n'y habitait depuis le dix-neuvième siècle.</p><small>puis 0,55 s de silence, fin de paragraphe</small></li>
+    </ol>
+    <p class="note">Accélérer la lecture raccourcit les mots, pas ces silences. Dans la scène, chaque barre est une lettre de ce texte ; sa hauteur est dessinée, ce n’est pas un enregistrement. Durées et poids sont des estimations.</p>
+  </section>
+
+  <section id="chapitres">
+    <div class="intertitre">
+      <h2>D’où viennent les chapitres</h2>
+      <p>Chaque chapitre donne un MP3 avec son titre, son numéro, l’auteur et la couverture s’il y en a une. Le tout se télécharge en une archive ZIP.</p>
+    </div>
+    <dl class="formats">
+      <div><dt>EPUB</dt><dd>Les pages du livre, dans l’ordre de lecture prévu par l’éditeur. Celles de 80 caractères ou moins sont écartées, et vous êtes prévenu.</dd></div>
+      <div><dt>PDF, DOCX, TXT, MD</dt><dd>Une coupe à chaque ligne « Chapitre 1 », « Partie 2 »… S’il n’y en a pas, une partie tous les 3 500 mots.</dd></div>
+      <div><dt>PDF scanné</dt><dd>Il ne contient que des images : passez-le d’abord dans un outil de reconnaissance de texte.</dd></div>
+    </dl>
+  </section>
+
+  <section id="versions">
+    <div class="intertitre">
+      <h2>Dans le navigateur, ou sur l’ordinateur</h2>
+      <p>La version web suffit pour écouter, ou pour créer des MP3 en français.</p>
+    </div>
+    <div class="versions">
+      <article>
+        <h3>Version web</h3>
+        <ul>
+          <li>Rien à installer.</li>
+          <li>Lecture à voix haute avec les voix de votre appareil, sans créer de fichier.</li>
+          <li>MP3 en français seulement. La voix, environ 70 Mo, se télécharge une fois depuis huggingface.co, après votre accord.</li>
+          <li>Le calcul est plus lent sur un téléphone : essayez d’abord un texte court.</li>
+        </ul>
+        <a class="bouton menthe" href="../">Ouvrir l’application</a>
+      </article>
+      <article>
+        <h3>Version pour ordinateur</h3>
+        <ul>
+          <li>Programme à télécharger pour Windows ou Mac.</li>
+          <li>MP3, ou un seul fichier M4B avec ses chapitres.</li>
+          <li>Plus de voix que la version web. Ce sont celles de Microsoft : le texte du livre lui est envoyé.</li>
+        </ul>
+        <a class="bouton" href="https://github.com/jul1n/AudioLivreur/releases/latest">Voir les téléchargements</a>
+      </article>
+    </div>
+    <p class="note">Une exception à connaître : une voix marquée ☁️ dans l’application envoie le texte lu à son fournisseur, Microsoft ou Google. Cette page-ci n’utilise que des voix installées sur votre appareil.</p>
+  </section>
+</main>
+
+<footer>
+  <a href="https://cosmics.fr/">cosmics ✳</a>
+  <a href="../presentation.html">Présentation courte</a>
+  <a href="https://github.com/jul1n/AudioLivreur">Code source, licence MIT</a>
+</footer>
+</body>
+</html>
